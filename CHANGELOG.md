@@ -11,7 +11,7 @@
   - **`instantiate` and `clone` report `unmatchedOverrides`.** An override naming a layer that does not exist used to be skipped silently.
   - **`create` warns when a FRAME or GROUP has the name of an existing component** (`warnings` in the result and a line in the plugin log), pointing at `instantiate`. Building parts inside a component master is not warned about.
   - **Fix:** `clone` now sets x/y after moving the copy into its parent (Figma resets position on reparent, so `x`/`y` were lost when `parentId` was given), and an unknown `parentId` is an error that leaves no stray copy (it used to be ignored).
- — 2026-12-01
+## [2.7.0] — 2026-12-01
 
 - **New tool `figma_export_files`**: exports frames (by `nodeIds` or a `namePattern` such as `Workspace/*`, current page) to PNG, JPG or SVG files on disk and returns their paths instead of base64. Writes only inside `./figma-exports` and folders in `FIGMA_EXPORT_ROOTS`; resolves symlinks; refuses `..`, UNC and relative paths; slugifies names (Vietnamese diacritics included); the extension comes from `format`; never replaces a file without `overwrite`; at most 50 files per call.
 - **New operation `get_link`** (`figma_read`): returns the shareable Figma URL for a node, the selection or the file. Uses `figma.fileKey`, which Figma exposes only to private/local plugins that set `enablePrivatePluginApi`, so the plugin manifest now sets it: **re-import `manifest.json` after upgrading**. If the key is not available it returns `available: false` with the reason instead of guessing.

@@ -143,4 +143,29 @@ export const TOOLS = [
       required: [],
     },
   },
+  {
+    name: "figma_export_files",
+    description:
+      "Export frames from the current Figma page to image files ON DISK and return their paths, not the images. " +
+      "Use it to save mockups for docs, PRDs or attachments; use figma_read screenshot to LOOK at a frame instead. " +
+      "Select nodes with nodeIds, or with namePattern (wildcard * on the node name, e.g. \"Workspace/*\"; current page only). " +
+      "Files are written only inside the allowed export folders: ./figma-exports (relative to the MCP client's working directory) " +
+      "plus any folders listed in the FIGMA_EXPORT_ROOTS environment variable. Omit outputDir to use ./figma-exports. " +
+      "File names come from the node names (lowercase, ASCII, hyphens) unless fileNames is given; the extension always follows format. " +
+      "An existing file is never replaced unless overwrite is true. At most 50 files per call.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        nodeIds: { type: "array", items: { type: "string" }, description: "Node IDs to export (e.g. [\"1:23\"]). Use this or namePattern." },
+        namePattern: { type: "string", description: "Export every frame on the current page whose name matches, e.g. \"Workspace/*\". Use this or nodeIds." },
+        outputDir: { type: "string", description: "Absolute destination folder inside an allowed export folder. Default: ./figma-exports." },
+        scale: { type: "number", description: "Export scale, 0.1 to 4 (default 2). Ignored for svg." },
+        format: { type: "string", enum: ["png", "jpg", "svg"], description: "Default png." },
+        fileNames: { type: "array", items: { type: "string" }, description: "Optional names, one per node in order, without folders. The extension is added for you." },
+        overwrite: { type: "boolean", description: "Replace files that already exist (default false)." },
+        sessionId: { type: "string", description: "Target a specific Figma file/tab. Omit to auto-select." },
+      },
+      required: [],
+    },
+  },
 ];

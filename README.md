@@ -46,7 +46,7 @@ flowchart LR
     A["Claude Code · Cursor · Windsurf<br/>VS Code · Antigravity · any MCP client"]
   end
   subgraph Server["figma-bridge-mcp  (Node)"]
-    B["MCP server<br/>5 tools · stdio"]
+    B["MCP server<br/>6 tools · stdio"]
     C["Code sandbox<br/>runs figma_write code"]
     D["HTTP bridge<br/>127.0.0.1:47451"]
   end
@@ -221,7 +221,7 @@ Restart your client, then re-import `manifest.json` from the printed path (*Plug
 
 ## Tools
 
-The server exposes five MCP tools.
+The server exposes six MCP tools.
 
 | Tool | Purpose |
 |---|---|
@@ -230,6 +230,7 @@ The server exposes five MCP tools.
 | `figma_write` | Run JavaScript against the `figma.*` API to create or change the design. |
 | `figma_read` | Extract design data: trees, tokens, CSS, components, screenshots. |
 | `figma_rules` | One markdown rule sheet: color tokens, text styles, variables, components. Call once per session. |
+| `figma_export_files` | Save frames as PNG, JPG or SVG **files on disk** and get back their paths (not the images). Select by `nodeIds` or `namePattern` (`Workspace/*`). Writes only inside allowed folders. |
 
 ### Design to code
 
@@ -345,6 +346,7 @@ flowchart LR
 | Allowlist | Only the 66 named operations are accepted, on the MCP path and on `/exec`. |
 | Sandbox | `figma_write` runs in a Node `vm` context that receives **no host objects** — only strings cross the boundary — and has no `require`, `process`, `fs` or `fetch`. It is hardened against the known constructor escape, but `vm` is not a process boundary: do not run code you do not trust. |
 | Outbound fetch | `loadImage` / `loadIcon` fetch only public `http(s)` URLs; private, loopback and link-local targets are blocked, including after redirects. |
+| Disk writes | `figma_export_files` writes only inside `./figma-exports` (relative to the client's working directory) and folders listed in `FIGMA_EXPORT_ROOTS`. Paths are resolved through symlinks, `..`, UNC and relative paths are refused, file names are reduced to lowercase ASCII, the extension comes from `format`, and existing files are never replaced unless `overwrite: true`. |
 | Sessions | A pinned `sessionId` that is not connected is an error, never a silent fallback to another file. |
 | Limits | 5 MB request body · 30 s sandbox execution · 60–90 s per plugin operation. |
 
@@ -360,6 +362,7 @@ Found a vulnerability? See [SECURITY.md](SECURITY.md).
 | `FIGMA_MCP_HOST` | `127.0.0.1` | Bind address. Changing it exposes an unauthenticated bridge — avoid. |
 | `FIGMA_MCP_LONG_POLL_MS` | `8000` | How long an idle poll is held open. |
 | `FIGMA_MCP_ALLOW_PRIVATE_FETCH` | unset | Set to `1` to let `loadImage` reach private/loopback hosts (e.g. a local asset server). |
+| `FIGMA_EXPORT_ROOTS` | unset | Extra folders `figma_export_files` may write to, separated by `;` on Windows and `:` elsewhere. The default `./figma-exports` is always allowed. |
 
 ---
 
@@ -371,6 +374,7 @@ Found a vulnerability? See [SECURITY.md](SECURITY.md).
 | Tools missing in the AI client | Restart the client fully after editing its MCP config. |
 | Green dot never appears | Check nothing else holds port `47451`, or set `FIGMA_MCP_PORT` and re-import the plugin. |
 | Every port in `47451–47460` is "in use" | Find the owner with `netstat -ano \| findstr :47451`. If it is a leftover process of yours, free the port with `npx -y kill-port 47451` (it kills whatever holds the port, so check first), or choose another with `FIGMA_MCP_PORT`. |
+| `figma_export_files` says the folder is outside the allowed ones | Use a path inside `./figma-exports`, or add your folder to `FIGMA_EXPORT_ROOTS` and restart the MCP client. |
 | Plugin and server versions differ | Re-import `manifest.json` after upgrading; the plugin does not auto-update. |
 | `Session "…" is not connected` | The targeted Figma file is closed or its plugin stopped. Open it, or omit `sessionId` to use the active file. |
 | `variable is not defined` in `figma_write` | Each call is isolated. Re-query node IDs at the start of every call. |

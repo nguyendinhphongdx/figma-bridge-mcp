@@ -13,6 +13,7 @@ import { BridgeServer, CONFIG } from "./bridge-server.js";
 import { executeCode } from "./code-executor.js";
 import { TOOLS } from "./tool-definitions.js";
 import { getDocs } from "./api-docs.js";
+import { exportFiles } from "./export-files.js";
 
 // ── Bridge connection strategy ─────────────────────────────────────────────
 // Try to start own bridge server. If port is already taken (another instance
@@ -309,6 +310,22 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params: { name, argumen
       return { content: [{ type: "text", text: lines.join("\n") }] };
     } catch (e) {
       return err("figma_rules failed: " + e.message);
+    }
+  }
+
+  // ── figma_export_files ────────────────────────────────────────────────────
+  // Writes to disk, so it is a separate tool: users can allow or deny it on its own.
+  if (name === "figma_export_files") {
+    if (useHttpProxy) {
+      const health = await httpProxy.checkHealth();
+      if (!health.pluginConnected) return notConnected();
+    } else if (!bridge.isPluginConnected()) return notConnected();
+
+    try {
+      const result = await exportFiles(args || {}, bridge);
+      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+    } catch (e) {
+      return err("figma_export_files failed: " + e.message);
     }
   }
 

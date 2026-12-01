@@ -25,6 +25,7 @@ export const CONFIG = {
   HOST: process.env.FIGMA_MCP_HOST || "127.0.0.1",
   OP_TIMEOUT_MS: 60_000,
   MAX_BODY_BYTES: 5_000_000,
+  MAX_RESPONSE_BYTES: 40_000_000,   // plugin -> bridge results (exported images as base64)
   MAX_QUEUE: 50,
   HEALTH_TTL_MS: 120_000,    // 2 min — survives browser tab throttling (~1Hz background polls)
   // Short for Figma iframe compat (some envs limit fetch ~10s). Overridable so
@@ -253,12 +254,13 @@ export class BridgeServer {
 
   // ── HTTP ───────────────────────────────────────────────────────────────────
 
-  #readJson(req) {
+  #readJson(req, maxBytes) {
+    var limit = maxBytes || CONFIG.MAX_BODY_BYTES;
     return new Promise(function(resolve, reject) {
       var chunks = [], size = 0;
       req.on("data", function(chunk) {
         size += chunk.length;
-        if (size > CONFIG.MAX_BODY_BYTES) { req.destroy(); return reject(new Error("Body too large")); }
+        if (size > limit) { req.destroy(); return reject(new Error("Body too large")); }
         chunks.push(chunk);   // decode once at the end: a multibyte char can span chunks
       });
       req.on("end", function() { try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8"))); } catch(e) { reject(new Error("Invalid JSON")); } });
@@ -378,7 +380,9 @@ export class BridgeServer {
     // Plugin response
     if (path === "/response" && req.method === "POST") {
       var self = this;
-      this.#readJson(req)
+      // Results carry exported images as base64 (+33%), so they get a larger cap
+      // than the requests the bridge accepts from clients.
+      this.#readJson(req, CONFIG.MAX_RESPONSE_BYTES)
         .then(function(body) { self.#settle(body); res.writeHead(200); res.end(JSON.stringify({ ok: true })); })
         .catch(function(err) { res.writeHead(400); res.end(JSON.stringify({ error: err.message })); });
       return;

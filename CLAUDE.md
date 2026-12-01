@@ -9,6 +9,7 @@ TranHoaiHung/figma-ui-mcp (MIT: keep the original copyright line in LICENSE).
 - `server/` — Node ESM, the part that ships to npm. `index.js` (MCP entry, stdio), `bridge-server.js`
   (HTTP bridge, sessions, long-poll), `code-executor.js` (vm sandbox for `figma_write`),
   `figma-proxy.js` (the `figma.*` API seen by user code), `http-fetch.js` (guarded fetch),
+  `export-files.js` (`figma_export_files`: decode exports and write them to disk), `status-page.js` (`/ui`),
   `allowed-ops.js` (operation allowlist), `docs/` (served by `figma_docs`).
 - `src/plugin/*.js` — plugin source. **Not modules**: concatenated into one shared scope.
 - `plugin/code.js` — GENERATED from `src/plugin`. Never edit by hand.
@@ -30,6 +31,7 @@ TranHoaiHung/figma-ui-mcp (MIT: keep the original copyright line in LICENSE).
   - no host-realm object may reach `figma_write` code (`vm` is not a boundary; the sandbox passes strings only);
   - the bridge rejects requests with a web `Origin` or non-loopback `Host`;
   - `httpFetch` blocks private/loopback targets, including after redirects;
+  - `figma_export_files` writes only inside `./figma-exports` + `FIGMA_EXPORT_ROOTS` (symlink-resolved), never replaces a file without `overwrite`, and derives names and extensions itself (`server/export-files.js`, `scripts/test-export-files.mjs`);
   - a pinned `sessionId` that is not connected must error, never fall back to another file.
 - Package name is scoped, so `npm publish` needs `--access public`. Publishing is done only by CI
   (`.github/workflows/release.yml`, on push to `main` when `package.json` version differs from npm).

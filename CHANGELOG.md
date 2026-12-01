@@ -2,6 +2,11 @@
 
 
 
+## Unreleased
+
+- **New tool `figma_export_files`**: exports frames (by `nodeIds` or a `namePattern` such as `Workspace/*`, current page) to PNG, JPG or SVG files on disk and returns their paths instead of base64. Writes only inside `./figma-exports` and folders in `FIGMA_EXPORT_ROOTS`; resolves symlinks; refuses `..`, UNC and relative paths; slugifies names (Vietnamese diacritics included); the extension comes from `format`; never replaces a file without `overwrite`; at most 50 files per call.
+- **Bridge**: plugin results may now be up to 40 MB (was 5 MB, which rejected large exported frames).
+
 ## [2.6.1] — 2026-11-10
 
 - **Plugin settings panel**: gear button in the plugin window opens Settings: bridge port (dropdown, 47451-47460), find the bridge automatically when it stops answering, reconnect on returning to Figma, and an activity-log level. Saved per user with `figma.clientStorage`. Replaces the port prompt, which relied on `prompt()`/`alert()` (unsupported in Figma plugin iframes).

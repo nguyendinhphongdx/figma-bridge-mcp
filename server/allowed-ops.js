@@ -47,6 +47,8 @@ export const READ_OPS = [
   // Design-to-code reads (v2.5.9) — handlers existed but were unreachable from
   // user code because they were missing here.
   "get_css", "get_design_context", "get_component_map", "get_unmapped_components",
+  // Shareable link for a node (v2.7.0)
+  "get_link",
 ];
 
 export const ALL_OPS = [...WRITE_OPS, ...READ_OPS];

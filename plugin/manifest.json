@@ -5,6 +5,7 @@
   "main": "code.js",
   "ui": "ui.html",
   "documentAccess": "dynamic-page",
+  "enablePrivatePluginApi": true,
   "editorType": ["figma", "dev"],
   "networkAccess": {
     "allowedDomains": ["http://localhost:47451", "http://localhost:47452", "http://localhost:47453", "http://localhost:47454", "http://localhost:47455", "http://localhost:47456", "http://localhost:47457", "http://localhost:47458", "http://localhost:47459", "http://localhost:47460"],

@@ -52,7 +52,7 @@ flowchart LR
   end
   subgraph Figma["Figma Desktop"]
     E["Plugin UI<br/>long-poll client"]
-    F["Plugin main thread<br/>66 operations"]
+    F["Plugin main thread<br/>67 operations"]
     G[("Figma document")]
   end
   A <-->|"MCP / stdio"| B
@@ -286,7 +286,7 @@ await figma.create({
 `applyVariable` binds FLOAT, COLOR, STRING and BOOLEAN variables to fills, strokes, geometry, corner radii, auto-layout spacing, typography, font family/style, text content and visibility.
 </details>
 
-### `figma_read` — 19 operations
+### `figma_read` — 20 operations
 
 | Operation | Returns |
 |---|---|
@@ -295,6 +295,7 @@ await figma.create({
 | `get_component_map` · `get_unmapped_components` | Every instance with set name, variant label and suggested import path; instances with no code mapping yet |
 | `get_node_detail` | One node's properties with variables and styles **resolved to names and values**, plus a full list of instance overrides |
 | `get_css` | A ready-to-use CSS string for a node |
+| `get_link` | Shareable Figma URL for a node, the selection, or the file: `{ available, url, fileKey }`. Needs the plugin manifest from v2.7.0 (`enablePrivatePluginApi`); when unavailable it says so and you paste the link instead. |
 | `screenshot` · `export_image` · `export_svg` | Inline PNG, base64 PNG/JPG (`format`, `scale`), or SVG markup |
 | `get_styles` · `get_variables` · `get_local_components` · `get_viewport` | Local styles, design tokens (all modes), components, viewport |
 | `getReactions` · `getComponentProperties` | Prototype interactions of a node; variant, boolean, text and instance-swap properties of a component or instance |
@@ -343,7 +344,7 @@ flowchart LR
 | Layer | Protection |
 |---|---|
 | Network | Binds `127.0.0.1` only. Requests carrying a web-page `Origin` or a non-loopback `Host` get `403`, so a site you have open cannot drive the bridge. |
-| Allowlist | Only the 66 named operations are accepted, on the MCP path and on `/exec`. |
+| Allowlist | Only the 67 named operations are accepted, on the MCP path and on `/exec`. |
 | Sandbox | `figma_write` runs in a Node `vm` context that receives **no host objects** — only strings cross the boundary — and has no `require`, `process`, `fs` or `fetch`. It is hardened against the known constructor escape, but `vm` is not a process boundary: do not run code you do not trust. |
 | Outbound fetch | `loadImage` / `loadIcon` fetch only public `http(s)` URLs; private, loopback and link-local targets are blocked, including after redirects. |
 | Disk writes | `figma_export_files` writes only inside `./figma-exports` (relative to the client's working directory) and folders listed in `FIGMA_EXPORT_ROOTS`. Paths are resolved through symlinks, `..`, UNC and relative paths are refused, file names are reduced to lowercase ASCII, the extension comes from `format`, and existing files are never replaced unless `overwrite: true`. |

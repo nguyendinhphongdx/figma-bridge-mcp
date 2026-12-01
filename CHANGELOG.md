@@ -2,9 +2,10 @@
 
 
 
-## Unreleased
+## [2.7.0] — 2026-12-01
 
 - **New tool `figma_export_files`**: exports frames (by `nodeIds` or a `namePattern` such as `Workspace/*`, current page) to PNG, JPG or SVG files on disk and returns their paths instead of base64. Writes only inside `./figma-exports` and folders in `FIGMA_EXPORT_ROOTS`; resolves symlinks; refuses `..`, UNC and relative paths; slugifies names (Vietnamese diacritics included); the extension comes from `format`; never replaces a file without `overwrite`; at most 50 files per call.
+- **New operation `get_link`** (`figma_read`): returns the shareable Figma URL for a node, the selection or the file. Uses `figma.fileKey`, which Figma exposes only to private/local plugins that set `enablePrivatePluginApi`, so the plugin manifest now sets it: **re-import `manifest.json` after upgrading**. If the key is not available it returns `available: false` with the reason instead of guessing.
 - **Bridge**: plugin results may now be up to 40 MB (was 5 MB, which rejected large exported frames).
 
 ## [2.6.1] — 2026-11-10

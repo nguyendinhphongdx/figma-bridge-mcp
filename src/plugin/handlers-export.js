@@ -150,3 +150,43 @@ handlers.export_image = async function(params) {
     sizeBytes: bytes.length,
   };
 };
+
+// get_link — shareable Figma URL for a node (or the file when no node is given).
+// figma.fileKey is only exposed to private/local plugins that set
+// "enablePrivatePluginApi" in the manifest, so when it is missing this answers
+// available:false with the reason instead of guessing a URL.
+handlers.get_link = async function(params) {
+  var p = params || {};
+  var node = null;
+  if (p.id) {
+    node = await findNodeByIdAsync(p.id);
+    if (!node) throw new Error("Node not found: " + p.id);
+  } else if (p.name) {
+    node = findNodeByName(p.name);
+    if (!node) throw new Error("Node not found: " + p.name);
+  } else if (figma.currentPage.selection && figma.currentPage.selection.length) {
+    node = figma.currentPage.selection[0];
+  }
+
+  var fileKey = null;
+  try { fileKey = figma.fileKey || null; } catch (e) { fileKey = null; }
+  var fileName = figma.root ? figma.root.name : null;
+  var info = {
+    fileKey: fileKey,
+    fileName: fileName,
+    nodeId: node ? node.id : null,
+    nodeName: node ? node.name : null,
+  };
+
+  if (!fileKey) {
+    info.available = false;
+    info.url = null;
+    info.hint = "figma.fileKey is not available to this plugin. It is exposed only to private/local plugins whose manifest sets enablePrivatePluginApi (re-import manifest.json from this version), and not to plugins published to the Community. Paste the link from Figma instead (Share > Copy link).";
+    return info;
+  }
+  info.available = true;
+  // Node ids use ":" (and ";" inside instances); the URL form uses "-".
+  info.url = "https://www.figma.com/design/" + fileKey + "/" + encodeURIComponent(fileName || "file") +
+    (node ? "?node-id=" + encodeURIComponent(node.id.replace(/:/g, "-")) : "");
+  return info;
+};

@@ -53,7 +53,7 @@ export const TOOLS = [
           enum: [
             "get_selection", "get_design", "get_page_nodes", "screenshot", "export_svg",
             "get_styles", "get_local_components", "get_viewport", "get_variables",
-            "get_node_detail", "get_css",
+            "get_node_detail", "get_css", "get_link",
             "get_design_context", "get_component_map", "get_unmapped_components",
             "export_image",
             "search_nodes",
@@ -65,6 +65,7 @@ export const TOOLS = [
             "get_css: ready-to-use CSS string for a single node — background, flex, border, radius, shadow, typography, opacity, transform.\n" +
             "get_component_map: list every component instance in a frame with componentSetName, variantLabel, properties, and suggestedImport path. Use to scaffold import statements.\n" +
             "get_unmapped_components: find component instances that have no description in Figma (likely no code mapping yet). Prompts AI to ask user for correct import paths.\n" +
+            "get_link: shareable Figma URL for a node (nodeId, nodeName, or the current selection); returns { available, url, fileKey }. Needs the plugin manifest from v2.7.0 (enablePrivatePluginApi); if available is false, ask the user to paste the link.\n" +
             "── Inspect ──\n" +
             "get_node_detail: structured properties for a single node — fills, bound variables (resolved to name+value), style refs (resolved to name+hex), instance overrides (full field list), componentSetName/variantLabel.\n" +
             "get_selection: full design tree of selected node(s) + design tokens summary.\n" +

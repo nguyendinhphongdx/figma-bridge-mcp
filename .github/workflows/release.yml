@@ -50,6 +50,21 @@ jobs:
             echo "🚀 New version v${{ steps.pkg.outputs.version }} (npm has $PUBLISHED) — releasing."
           fi
 
+      # ── Is this version already in the MCP Registry? (independent of npm) ───
+      # The registry step used to run only when npm was behind, so a registry
+      # failure could never be retried: a rerun saw npm already had the version
+      # and skipped everything. Ask the registry directly instead.
+      - name: Check MCP Registry
+        id: mcpcheck
+        run: |
+          VERSION="${{ steps.pkg.outputs.version }}"
+          NEEDED=true
+          if curl -fsS --retry 3 --retry-all-errors "https://registry.modelcontextprotocol.io/v0/servers?search=io.github.nguyendinhphongdx/figma-bridge-mcp" -o /tmp/registry.json; then
+            if node -e "const j=JSON.parse(require('fs').readFileSync('/tmp/registry.json','utf8'));process.exit((j.servers||[]).some(s=>s.server&&s.server.name==='io.github.nguyendinhphongdx/figma-bridge-mcp'&&s.server.version==='$VERSION')?0:1)"; then NEEDED=false; fi
+          fi
+          echo "needed=$NEEDED" >> $GITHUB_OUTPUT
+          echo "MCP Registry needs $VERSION: $NEEDED"
+
       # ── Publish to npm (NPM_TOKEN + provenance attestation) ──────────────────
       - name: Publish to npm
         if: steps.check.outputs.skip == 'false'
@@ -106,7 +121,7 @@ jobs:
 
       # ── Publish to MCP Registry ──────────────────────────────────────────
       - name: Update server.json version
-        if: steps.check.outputs.skip == 'false'
+        if: steps.check.outputs.skip == 'false' || steps.mcpcheck.outputs.needed == 'true'
         run: |
           VERSION="${{ steps.pkg.outputs.version }}"
           node -e "
@@ -119,13 +134,16 @@ jobs:
           cat server.json
 
       - name: Install mcp-publisher
-        if: steps.check.outputs.skip == 'false'
+        if: steps.check.outputs.skip == 'false' || steps.mcpcheck.outputs.needed == 'true'
         run: |
-          curl -sL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+          # -f: fail on HTTP errors (a bare -s piped an error page into tar and
+          # produced "not in gzip format"); retry transient download failures.
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors             -o mcp-publisher.tar.gz             "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz"
+          tar xzf mcp-publisher.tar.gz mcp-publisher
           chmod +x mcp-publisher
 
       - name: Publish to MCP Registry
-        if: steps.check.outputs.skip == 'false'
+        if: steps.check.outputs.skip == 'false' || steps.mcpcheck.outputs.needed == 'true'
         run: |
           VERSION="${{ steps.pkg.outputs.version }}"
 

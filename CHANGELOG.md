@@ -2,7 +2,7 @@
 
 
 
-## Unreleased
+## [2.7.1] — 2026-12-01
 
 - **Reuse over redraw.** Models kept redrawing shared pieces instead of copying them:
   - **Docs fixed.** `rules.md` told models to `figma.clone({ id: componentId })` "for instances". Cloning a component makes another *master*, so designs piled up duplicate components. The docs now say `instantiate` for components and `clone` for plain frames, with a short decision table, and the `figma_write` description leads with "reuse before drawing".

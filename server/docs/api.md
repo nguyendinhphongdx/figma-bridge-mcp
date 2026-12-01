@@ -164,6 +164,12 @@ await figma.instantiate({ componentName: "btn/primary", parentId: screen.id, x: 
     "Icon":       { visible: false }
   }
 })
+// → the instance plus `layers` (id, name, type, text) and, for any override whose
+//   layer name does not exist, `unmatchedOverrides` + a `note` naming the real layers.
+
+// create() warns when you draw a FRAME/GROUP named like an existing component:
+await figma.create({ type: "FRAME", name: "btn/primary", parentId: screen.id })
+// → { ..., warnings: ["A component named \"btn/primary\" (12:34) already exists. Reuse it with figma.instantiate(...)"] }
 
 // Cross-page document access (documentAccess: dynamic-page)
 // listComponents and instantiate auto-call loadAllPagesAsync internally.
@@ -178,6 +184,20 @@ await figma.loadAllPagesAsync();   // → { loaded: true, pageCount: N }
 ```js
 await figma.clone({ id: "123:456", x: 500, y: 0, name: "Card Copy" })
 await figma.clone({ id: "123:456", parentId: otherFrame.id })
+
+// Copy a frame and change it in the same call. overrides is keyed by layer name
+// (first layer with that name inside the copy): text, fill, stroke, opacity,
+// visible, fontSize, cornerRadius.
+var copy = await figma.clone({
+  id: "123:456", parentId: screen.id, x: 20, y: 300, name: "Card / Pro",
+  overrides: { "Title": { text: "Pro plan" }, "Badge": { visible: false } }
+})
+// → { id, name, type, ..., layers: [{ id, name, type, text? }], unmatchedOverrides?, note? }
+//   `layers` lets you figma.modify() a nested layer without reading the tree first.
+
+// Cloning a COMPONENT returns an INSTANCE (linked to the master), same as
+// figma.instantiate. Pass master: true only to duplicate the master itself.
+// Prefer instantiate for components; use clone for plain frames.
 
 const group = await figma.group({ nodeIds: ["1:2", "1:3"], name: "Header Group" })
 const { ungrouped } = await figma.ungroup({ id: group.id })

@@ -157,7 +157,7 @@ All semantic colors must pair with white text (#FFFFFF) for WCAG AA (4.5:1).
 1. Check `get_page_nodes` for existing "⚙️ Components" frame
 2. If not → create it first (x: -600, outside visible screens)
 3. Create master components inside via `figma.createComponent()`
-4. Use `figma.clone({ id: componentId })` for instances
+4. Use `figma.instantiate({ componentId, parentId, x, y, overrides })` for every instance. **Never `figma.clone` a component to get an instance**: cloning a master makes ANOTHER master (a duplicate), which is how designs end up with dozens of "btn/primary" copies. (`clone` on a component now returns an instance for this reason, but say what you mean.)
 
 **Must be components:** bottom nav, app header, status bar, CTA buttons, cards, badges, icon containers.
 
@@ -179,11 +179,21 @@ var navFrame = await figma.create({ type: "FRAME", name: "nav/bottom-bar",
   paddingLeft: 28, paddingRight: 28 });
 var navComp = await figma.createComponent({ nodeId: navFrame.id, name: "nav/bottom-bar" });
 
-// 3. Clone on every screen
-var navInst = await figma.clone({ id: navComp.id, parentId: screenFrame.id, x: 20, y: 746 });
+// 3. Instantiate on every screen (linked to the master)
+var navInst = await figma.instantiate({ componentId: navComp.id, parentId: screenFrame.id, x: 20, y: 746 });
 ```
 
 **Rules:**
 - Name components with slash notation: `nav/bottom-bar`, `btn/primary`, `card/idea`
 - ALWAYS check `get_local_components` before creating new ones
-- Clone first then `figma.modify()` text children for variant content
+- Change per-layer content with `overrides` on `instantiate` (or `clone`): `{ "Label": { text: "Pay" }, "Bg": { fill: "#6C5CE7" } }`. The result lists the copy's `layers` (id, name, type, text) for any further `figma.modify()`, and `unmatchedOverrides` names any layer that did not exist.
+
+**Reuse decision — copy, don't redraw:**
+
+| You have | Use | Result |
+|---|---|---|
+| A component (shared piece: nav, button, card) | `instantiate` | Linked instance; editing the master updates every screen |
+| A plain frame to reuse as a starting point (another screen, a section) | `clone` + `parentId` + `overrides` | Independent copy you then adjust |
+| Something drawn twice that is not yet a component | `createComponent`, then `instantiate` | One master, many instances |
+
+If `create` returns `warnings` saying a component of that name already exists, stop drawing and `instantiate` it.

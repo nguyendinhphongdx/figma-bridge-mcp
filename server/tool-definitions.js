@@ -13,6 +13,8 @@ export const TOOLS = [
       "Execute JavaScript code to CREATE or MODIFY designs in Figma. " +
       "⚠️ MANDATORY: Call figma_docs BEFORE writing any design code. Skipping figma_docs causes hardcoded colors, wrong sizing, broken layouts, and low-quality UI. " +
       "Use the `figma` proxy object — all methods return Promises, use async/await. " +
+      "REUSE BEFORE DRAWING: check get_local_components / figma_rules first. Shared pieces → figma.instantiate({ componentId, parentId, overrides }); " +
+      "a frame to start from → figma.clone({ id, parentId, overrides }) (both return the copy's `layers`). Never redraw what already exists; create() warns when a component of that name exists. " +
       "Operations: create, modify, delete, clone, group, ungroup, flatten, resize, " +
       "set_selection, set_viewport, batch (multiple ops in one call). " +
       "Design Tokens: createVariableCollection, createVariable, setVariableValue, " +

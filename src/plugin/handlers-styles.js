@@ -88,6 +88,7 @@ handlers.createComponent = async function(params) {
   }
 
   if (name) component.name = name;
+  invalidateComponentNames();   // so create() sees this component straight away
 
   return {
     id: component.id,

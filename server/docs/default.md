@@ -112,6 +112,8 @@ if (!btnExists) {
 await figma.instantiate({ componentName: "btn/primary", parentId: screen.id, x: 100, y: 200 });
 ```
 
+**Copy instead of redrawing.** Component → `figma.instantiate({ componentId, parentId, overrides })`. A plain frame you want to reuse (another screen, a section) → `figma.clone({ id, parentId, overrides })`. Both take `overrides` keyed by layer name and return the copy's `layers`, so you can change text and colors in the same call. Never `clone` a component to "get an instance" and never redraw something that `get_local_components` / `figma_rules` already lists. If `create` answers with `warnings`, a component of that name already exists: use it.
+
 ### Rule 1 — Design Library Frame
 Before drawing any new design:
 1. Run `setupDesignTokens` (Rule 0)

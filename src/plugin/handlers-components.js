@@ -50,40 +50,17 @@ handlers.instantiate = async function(params) {
   var parent = parentId ? (await findNodeByIdAsync(parentId)) : (parentName ? findNodeByName(parentName) : null);
   if (parent) parent.appendChild(inst);
 
-  if (overrides && typeof overrides === "object") {
-    var overrideKeys = Object.keys(overrides);
-    for (var oi = 0; oi < overrideKeys.length; oi++) {
-      var layerName = overrideKeys[oi];
-      var ov = overrides[layerName];
-      // Use IIFE to capture layerName for synchronous findOne callback
-      var target = (function(lName) {
-        return inst.findOne(function(n) { return n.name === lName; });
-      })(layerName);
-      if (!target) continue;
+  var applied = await applyLayerOverrides(inst, overrides);
 
-      if (ov.text !== undefined && target.type === "TEXT") {
-        await figma.loadFontAsync(target.fontName);
-        target.characters = String(ov.text);
-      }
-      if (ov.fill !== undefined) {
-        var fillNorm = normalizeHex(ov.fill);
-        if (fillNorm) target.fills = solidFill(fillNorm);
-      }
-      if (ov.stroke !== undefined) {
-        var strokeNorm = normalizeHex(ov.stroke);
-        if (strokeNorm) target.strokes = solidStroke(strokeNorm);
-      }
-      if (ov.opacity    !== undefined) target.opacity    = ov.opacity;
-      if (ov.visible    !== undefined) target.visible    = Boolean(ov.visible);
-      if (ov.fontSize   !== undefined && target.type === "TEXT") {
-        await figma.loadFontAsync(target.fontName);
-        target.fontSize = ov.fontSize;
-      }
-      if (ov.cornerRadius !== undefined && "cornerRadius" in target) {
-        target.cornerRadius = ov.cornerRadius;
-      }
-    }
+  var info = nodeToInfo(inst);
+  // Layer ids come back with the instance so the next call can modify them
+  // without reading the tree first.
+  var described = describeLayers(inst);
+  info.layers = described.layers;
+  if (described.truncated) info.layersTruncated = true;
+  if (applied.unmatched.length) {
+    info.unmatchedOverrides = applied.unmatched;
+    info.note = "No layer named " + applied.unmatched.map(function(n) { return "\"" + n + "\""; }).join(", ") + " in this instance; see `layers` for the names that exist.";
   }
-
-  return nodeToInfo(inst);
+  return info;
 };

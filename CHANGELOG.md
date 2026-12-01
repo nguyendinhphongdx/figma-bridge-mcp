@@ -2,7 +2,16 @@
 
 
 
-## [2.7.0] — 2026-12-01
+## Unreleased
+
+- **Reuse over redraw.** Models kept redrawing shared pieces instead of copying them:
+  - **Docs fixed.** `rules.md` told models to `figma.clone({ id: componentId })` "for instances". Cloning a component makes another *master*, so designs piled up duplicate components. The docs now say `instantiate` for components and `clone` for plain frames, with a short decision table, and the `figma_write` description leads with "reuse before drawing".
+  - **`clone` can edit its copy.** It accepts `overrides` (same shape as `instantiate`: text, fill, stroke, opacity, visible, fontSize, cornerRadius per layer name) and returns the copy's `layers` (`id`, `name`, `type`, `text`) so nested layers can be modified without reading the tree first.
+  - **`clone` of a component returns an instance** (linked to the master) with a `note`; pass `master: true` to duplicate the master itself. This changes what `clone` does on a COMPONENT: it used to make a second master.
+  - **`instantiate` and `clone` report `unmatchedOverrides`.** An override naming a layer that does not exist used to be skipped silently.
+  - **`create` warns when a FRAME or GROUP has the name of an existing component** (`warnings` in the result and a line in the plugin log), pointing at `instantiate`. Building parts inside a component master is not warned about.
+  - **Fix:** `clone` now sets x/y after moving the copy into its parent (Figma resets position on reparent, so `x`/`y` were lost when `parentId` was given), and an unknown `parentId` is an error that leaves no stray copy (it used to be ignored).
+ — 2026-12-01
 
 - **New tool `figma_export_files`**: exports frames (by `nodeIds` or a `namePattern` such as `Workspace/*`, current page) to PNG, JPG or SVG files on disk and returns their paths instead of base64. Writes only inside `./figma-exports` and folders in `FIGMA_EXPORT_ROOTS`; resolves symlinks; refuses `..`, UNC and relative paths; slugifies names (Vietnamese diacritics included); the extension comes from `format`; never replaces a file without `overwrite`; at most 50 files per call.
 - **New operation `get_link`** (`figma_read`): returns the shareable Figma URL for a node, the selection or the file. Uses `figma.fileKey`, which Figma exposes only to private/local plugins that set `enablePrivatePluginApi`, so the plugin manifest now sets it: **re-import `manifest.json` after upgrading**. If the key is not available it returns `available: false` with the reason instead of guessing.

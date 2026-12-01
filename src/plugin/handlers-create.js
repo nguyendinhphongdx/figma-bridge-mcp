@@ -138,5 +138,13 @@ handlers.create = async (params) => {
   node.x = x;
   node.y = y;
 
-  return nodeToInfo(node);
+  var info = nodeToInfo(node);
+  // Drawing a frame that is already a component is almost always a redraw of
+  // something shared: say so in the result (and in the plugin log).
+  var reuse = reuseWarning(name || node.name, type, parent === figma.currentPage ? null : parent);
+  if (reuse) {
+    info.warnings = [reuse];
+    figma.ui.postMessage({ type: "log", message: "Warning: " + reuse });
+  }
+  return info;
 };

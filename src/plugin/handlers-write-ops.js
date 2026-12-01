@@ -4,15 +4,43 @@
 handlers.clone = async function(params) {
   var node = await resolveNode(params);
   if (!node) throw new Error("Node not found for cloning");
-  var clone = node.clone();
-  if (params.x !== undefined) clone.x = params.x;
-  if (params.y !== undefined) clone.y = params.y;
-  if (params.name) clone.name = params.name;
+
+  // node.clone() on a COMPONENT makes ANOTHER master, not a linked copy. The docs
+  // used to tell models to clone a component "for instances", which piled up
+  // duplicate masters, so a component is instantiated unless master:true asks for the master.
+  var copy, note = null;
+  if (node.type === "COMPONENT" && !params.master) {
+    copy = node.createInstance();
+    note = "Cloning a component creates an instance linked to the master (like figma.instantiate). Pass master: true to duplicate the master itself.";
+  } else {
+    copy = node.clone();
+  }
+
+  if (params.name) copy.name = params.name;
   if (params.parentId) {
     var parent = await findNodeByIdAsync(params.parentId);
-    if (parent) parent.appendChild(clone);
+    if (!parent) {
+      try { copy.remove(); } catch (e) { /* already gone */ }   // do not leave a stray copy behind
+      throw new Error("parentId \"" + params.parentId + "\" not found for the clone");
+    }
+    parent.appendChild(copy);
   }
-  return nodeToInfo(clone);
+  // Position after parenting: Figma resets x/y when a node is reparented.
+  if (params.x !== undefined) copy.x = params.x;
+  if (params.y !== undefined) copy.y = params.y;
+
+  var applied = await applyLayerOverrides(copy, params.overrides);
+
+  var info = nodeToInfo(copy);
+  var described = describeLayers(copy);
+  info.layers = described.layers;
+  if (described.truncated) info.layersTruncated = true;
+  if (applied.unmatched.length) {
+    info.unmatchedOverrides = applied.unmatched;
+    note = (note ? note + " " : "") + "No layer named " + applied.unmatched.map(function(n) { return "\"" + n + "\""; }).join(", ") + " in the copy; see `layers` for the names that exist.";
+  }
+  if (note) info.note = note;
+  return info;
 };
 
 // group — group selected or specified nodes

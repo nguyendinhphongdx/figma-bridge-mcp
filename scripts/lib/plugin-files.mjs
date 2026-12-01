@@ -11,6 +11,7 @@
 export const PLUGIN_FILES = [
   "src/plugin/color-utils.js",
   "src/plugin/node-utils.js",
+  "src/plugin/reuse-helpers.js",
   "src/plugin/text-utils.js",
   "src/plugin/svg-path-helpers.js",
   "src/plugin/paint-and-effects.js",

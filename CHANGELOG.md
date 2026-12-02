@@ -2,7 +2,7 @@
 
 
 
-## Unreleased
+## [2.9.0] — 2026-12-02
 
 - **New tool `figma_design_system`.** Carries a design system between Figma files as data. `export` writes `design-system.json` (variables with modes, text styles, components and component sets with their variants stored as differences, token bindings by name) plus one snapshot image per component with all variants in a grid. `import` rebuilds it in another file (tokens first, then components in dependency order; variants are combined into a set; existing names are kept, never overwritten). `compare` renders the current file's components and compares each variant with the snapshot. `validate` checks a spec offline. Both export and import return a fidelity report of what could not be captured (image fills, mixed text styles, instance overrides, text/boolean/instance-swap component properties).
 - New plugin operation `combineVariants`, and `get_design` now reports `componentSetName` on instances. **Re-import the plugin** after upgrading.

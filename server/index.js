@@ -29,12 +29,15 @@ const httpProxy = {
   isPluginConnected() { return true; }, // delegate health check to actual call
   get queueLength()  { return 0; },
   get lastPollAt()   { return Date.now(); },
-  async sendOperation(operation, params = {}) {
+  async sendOperation(operation, params = {}, sessionId) {
     return new Promise((resolve, reject) => {
       const payload = JSON.stringify({ operation, params });
+      // The pinned file must survive the hop: dropping it here sent every call to
+      // whichever tab polled last, even when the caller named a file.
+      const query = sessionId ? "?sessionId=" + encodeURIComponent(sessionId) : "";
       const req = http.request({
         hostname: "127.0.0.1", port: CONFIG.PORT,
-        path: "/exec", method: "POST",
+        path: "/exec" + query, method: "POST",
         headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload) },
       }, res => {
         let data = "";

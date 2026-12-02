@@ -28,6 +28,20 @@ function sanitizeForPostMessage(obj) {
   return obj;
 }
 
+// Each plugin run is its own bridge session, named after the open file plus a
+// random suffix. Without an id every file polled as "_default", so a second open
+// file shared (and fought over) the first one's queue. The suffix keeps two files
+// with the same name apart; figma_status lists the ids to pin.
+var bridgeSessionId = (function() {
+  var slug = String(figma.root.name || "file").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24) || "file";
+  return slug + "-" + Math.random().toString(36).slice(2, 6);
+})();
+
+function postSessionInfo() {
+  figma.ui.postMessage({ type: "session-info", sessionId: bridgeSessionId, fileName: figma.root.name });
+}
+postSessionInfo();
+
 figma.ui.onmessage = async (request) => {
   // UI settings (port, log level, ...) persist per user via clientStorage: the
   // plugin iframe has no reliable localStorage. These carry no op id.
@@ -35,6 +49,7 @@ figma.ui.onmessage = async (request) => {
     var savedSettings = null;
     try { savedSettings = await figma.clientStorage.getAsync("bridgeSettings"); } catch (e) { /* storage unavailable */ }
     figma.ui.postMessage({ type: "settings", settings: savedSettings || null });
+    postSessionInfo(); // the UI asks for settings once loaded, so this one is never lost
     return;
   }
   if (request && request.type === "settings-set") {

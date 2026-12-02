@@ -509,7 +509,16 @@
 
     renderSettings();
     parent.postMessage({ pluginMessage: { type: "settings-get" } }, "*");
-    poll();
+    // Hold the first poll until the main thread has said which file this is (it
+    // answers settings-get with session-info); otherwise it would register an
+    // anonymous "_default" session next to the real one. Fall back after 1.5s.
+    (function startWhenNamed() {
+      var started = Date.now();
+      (function wait() {
+        if (sessionId || Date.now() - started > 1500) poll();
+        else setTimeout(wait, 50);
+      })();
+    })();
   </script>
 </body>
 </html>

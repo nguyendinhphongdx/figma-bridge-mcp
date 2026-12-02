@@ -2,7 +2,9 @@
 
 
 
-## Unreleased
+## [2.8.0] — 2026-12-02
+
+- **Fix: several open Figma files are now separate sessions.** The plugin never told the bridge which file it was, so every file polled as `_default` and shared one queue; pinning a `sessionId` could not work. The plugin now announces `<file-name-slug>-<4 chars>` (listed by `figma_status`), and the first poll waits until it knows it. When one MCP server forwards to another over HTTP, the pinned `sessionId` is no longer dropped on the way. **Re-import the plugin** to pick this up.
 
 From a field report while building mockups with the bridge:
 

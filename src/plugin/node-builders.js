@@ -102,3 +102,15 @@ async function buildText(params, width, height, fill, fontSize, fontWeight, line
   }
   return node;
 }
+
+// SECTION: Figma's canvas organiser. It lives on a page (never inside another
+// node) and can hold frames and shapes, whose x/y are then relative to it.
+// Figma gives a new section its own default fill, so fill is only set on request.
+function buildSection(params) {
+  var node = figma.createSection();
+  var w = params.width  !== undefined ? params.width  : 800;
+  var h = params.height !== undefined ? params.height : 600;
+  node.resizeWithoutConstraints(w, h);
+  if (params.fill !== undefined) node.fills = buildFillArray(params.fill, params.fillOpacity);
+  return node;
+}

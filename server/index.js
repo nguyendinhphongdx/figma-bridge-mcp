@@ -14,6 +14,7 @@ import { executeCode } from "./code-executor.js";
 import { TOOLS } from "./tool-definitions.js";
 import { getDocs } from "./api-docs.js";
 import { exportFiles } from "./export-files.js";
+import { sendReadWithRetry } from "./read-retry.js";
 
 // ── Bridge connection strategy ─────────────────────────────────────────────
 // Try to start own bridge server. If port is already taken (another instance
@@ -202,7 +203,7 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params: { name, argumen
     if (operation === "search_nodes") Object.assign(params, searchParams);
 
     try {
-      const data = await bridge.sendOperation(operation, params, readSessionId);
+      const { data, note: retryNote } = await sendReadWithRetry(bridge, operation, params, readSessionId);
 
       // Return screenshot as MCP image content (displays inline in Claude Code)
       if (operation === "screenshot" && data && data.dataUrl) {
@@ -210,6 +211,7 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params: { name, argumen
         if (b64.indexOf(",") !== -1) b64 = b64.split(",")[1];
         var meta = Object.assign({}, data);
         delete meta.dataUrl;
+        if (retryNote) meta.note = retryNote;
         var content = [{ type: "image", data: b64, mimeType: "image/png" }];
         if (Object.keys(meta).length > 0) {
           content.push({ type: "text", text: JSON.stringify(meta, null, 2) });
@@ -217,6 +219,7 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params: { name, argumen
         return { content: content };
       }
 
+      if (retryNote && data && typeof data === "object" && !Array.isArray(data)) data.note = retryNote;
       return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
     } catch (e) {
       return err(e.message);

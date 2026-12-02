@@ -15,6 +15,8 @@ export const TOOLS = [
       "Use the `figma` proxy object — all methods return Promises, use async/await. " +
       "REUSE BEFORE DRAWING: check get_local_components / figma_rules first. Shared pieces → figma.instantiate({ componentId, parentId, overrides }); " +
       "a frame to start from → figma.clone({ id, parentId, overrides }) (both return the copy's `layers`). Never redraw what already exists; create() warns when a component of that name exists. " +
+      "Structure: create type SECTION (on a page; frames inside it use section-relative x/y), reparent({ ids, parentId, keepPosition }), fitSection({ id, padding }), " +
+      "deletePage/renamePage/movePage/setPageBackground. " +
       "Operations: create, modify, delete, clone, group, ungroup, flatten, resize, " +
       "set_selection, set_viewport, batch (multiple ops in one call). " +
       "Design Tokens: createVariableCollection, createVariable, setVariableValue, " +
@@ -55,7 +57,7 @@ export const TOOLS = [
           enum: [
             "get_selection", "get_design", "get_page_nodes", "screenshot", "export_svg",
             "get_styles", "get_local_components", "get_viewport", "get_variables",
-            "get_node_detail", "get_css", "get_link",
+            "get_node_detail", "get_css", "get_link", "getPageBackground",
             "get_design_context", "get_component_map", "get_unmapped_components",
             "export_image",
             "search_nodes",
@@ -68,6 +70,7 @@ export const TOOLS = [
             "get_component_map: list every component instance in a frame with componentSetName, variantLabel, properties, and suggestedImport path. Use to scaffold import statements.\n" +
             "get_unmapped_components: find component instances that have no description in Figma (likely no code mapping yet). Prompts AI to ask user for correct import paths.\n" +
             "get_link: shareable Figma URL for a node (nodeId, nodeName, or the current selection); returns { available, url, fileKey }. Needs the plugin manifest from v2.7.0 (enablePrivatePluginApi); if available is false, ask the user to paste the link.\n" +
+            "getPageBackground: background colour of a page (nodeId/nodeName = the page, default: current page) → { hex, opacity }.\n" +
             "── Inspect ──\n" +
             "get_node_detail: structured properties for a single node — fills, bound variables (resolved to name+value), style refs (resolved to name+hex), instance overrides (full field list), componentSetName/variantLabel.\n" +
             "get_selection: full design tree of selected node(s) + design tokens summary.\n" +

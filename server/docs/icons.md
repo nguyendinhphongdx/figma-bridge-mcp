@@ -238,18 +238,16 @@ var frameId = "123:456";   // re-query if you don't have the ID from this call
 
 ---
 
-### BUG-09/10 — figma.getChildren / figma.read not available in sandbox
+### BUG-09/10 — reading children inside figma_write
 
-`figma.getChildren(nodeId)`, `figma.getNodeChildren()`, and `figma.read(...)` are not exposed in the write sandbox. Calling them throws `figma.getChildren is not a function`.
+`figma.getNodeChildren()` and `figma.read(...)` are not exposed in the write sandbox (calling them throws `... is not a function`). `figma.getChildren(nodeId)` **is** available (since v2.5.10): it returns the direct children of a node.
 
-**Correct pattern:** Use separate `figma_read` tool calls:
 ```js
-// ❌ Inside figma_write — crashes
-var children = await figma.getChildren("123:456");
+// ✅ Direct children, in the same figma_write call as the edits
+var children = await figma.getChildren("123:456");   // [{ id, name, type, ... }]
 
-// ✅ Use figma_read tool BEFORE the figma_write call
-// figma_read({ operation: "get_design", nodeId: "123:456", depth: 2 })
-// → inspect children, collect IDs, then use IDs in figma_write
+// ✅ Deeper trees: figma.get_design({ id: "123:456", depth: 3 })
+//    or the figma_read tool: figma_read({ operation: "get_design", nodeId: "123:456", depth: 2 })
 ```
 
 ---

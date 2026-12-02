@@ -40,7 +40,7 @@ await figma.ensure_library();
 - ❌ NEVER put overlapping rectangles inside auto-layout (progress bars) — use non-layout wrapper
 - ❌ NEVER use `opacity: 0` on wrapper frame — hides ALL children. Use `fillOpacity: 0` instead.
 - ❌ NEVER use `counterAxisAlignItems: "STRETCH"` — use `"MIN"` on parent + `layoutAlign: "STRETCH"` on each child (BUG-07)
-- ❌ NEVER call `figma.getChildren()`, `figma.getNodeChildren()`, or `figma.read()` — not available in sandbox. Use `figma_read` tool instead (BUG-09/10)
+- ✅ `await figma.getChildren(nodeId)` returns a node's direct children (`{ id, name, type, ... }`) inside `figma_write`, so you can read then write in one call. For deeper trees use `figma.get_design({ id, depth })` or the `figma_read` tool. ❌ `figma.getNodeChildren()` and `figma.read()` do not exist.
 - ❌ NEVER use H or V commands in SVG path `d` string — use `L` with explicit coords instead (BUG-11: `H 100` → `L 100 currentY`)
 - ❌ NEVER mix `layoutGrow: 1` with `primaryAxisAlignItems: "CENTER"` — grow consumes all space before CENTER applies, children shift (BUG-14). Use `"SPACE_BETWEEN"` or manual padding instead.
 - ❌ NEVER reuse variables/constants from a previous `figma_write` call — each call is an isolated sandbox (BUG-08). Redeclare all constants at the top of each call.

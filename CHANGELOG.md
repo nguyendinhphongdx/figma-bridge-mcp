@@ -2,6 +2,19 @@
 
 
 
+## Unreleased
+
+From a field report while building mockups with the bridge:
+
+- **Sections.** `create` accepts `type: "SECTION"` (on a page; `name`, `x`, `y`, `width`, `height`, `fill`). Frames can be created or cloned into a section (x/y are section-relative). New **`fitSection({ id, padding })`** resizes a section to its content and keeps the children where they are on the canvas.
+- **`reparent({ ids, parentId, keepPosition, index })`** moves existing nodes under a page, frame, group or section, keeping their ids and component links (the old workaround was copy + delete). By default nodes stay where they were on the canvas; sections can only sit on pages; moving a node into itself or its descendant is refused.
+- **Fix: fixed sizes were ignored on auto-layout frames.** The create path assumed `width` is always the primary axis. For `layoutMode: "VERTICAL"` it is the counter axis, so a frame given a width but no height had its *width* set to hug and collapsed (a 640px dialog became 360px). Explicit sizes are now re-applied after auto-layout is switched on (Figma hugs the content at that moment), and explicit `primaryAxisSizingMode` / `counterAxisSizingMode` are respected. `modify` re-applies `width`/`height` after `layoutMode` in the same call too.
+- **Fix: `dashPattern` was silently ignored.** Only `strokeDashPattern` was read. Both names work now, and `modify` applies a pattern without needing a stroke colour in the same call.
+- **Auto-layout wrap.** `layoutWrap: "WRAP"` (HORIZONTAL only; any other direction is a clear error), `counterAxisSpacing`, `counterAxisAlignContent`, in `create` and `modify`.
+- **Pages.** New `renamePage`, `movePage` (reorder), `deletePage` (an empty page goes at once; a page with content or component masters returns `blocked` unless `force: true`; deleting the viewed page switches away first), `setPageBackground` and `getPageBackground`.
+- **Slow renders retry once.** `screenshot`, `export_image` and `export_svg` that time out are retried once (images at half the scale) and the result says so; a second timeout explains what to try.
+- **Docs.** `figma.getChildren(nodeId)` has worked inside `figma_write` for a while, but `default.md` and `icons.md` still told models it does not exist; corrected.
+
 ## [2.7.1] — 2026-12-01
 
 - **Reuse over redraw.** Models kept redrawing shared pieces instead of copying them:

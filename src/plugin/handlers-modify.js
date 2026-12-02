@@ -25,8 +25,10 @@ handlers.modify = async (params) => {
     node.strokes = solidStroke(modifyStroke, params.strokeOpacity);
     if (params.strokeWeight !== undefined) node.strokeWeight = params.strokeWeight;
     if (params.strokeAlign !== undefined) node.strokeAlign = params.strokeAlign;
-    if (params.strokeDashPattern && Array.isArray(params.strokeDashPattern)) node.dashPattern = params.strokeDashPattern;
   }
+  // Dashes are independent of the colour: changing only the pattern used to do nothing.
+  var modifyDash = params.strokeDashPattern || params.dashPattern;
+  if (Array.isArray(modifyDash) && "dashPattern" in node) node.dashPattern = modifyDash;
   if (params.x       !== undefined) node.x = params.x;
   if (params.y       !== undefined) node.y = params.y;
   if (params.opacity !== undefined) node.opacity = params.opacity;
@@ -86,6 +88,14 @@ handlers.modify = async (params) => {
     var removingLayout = params.layoutMode === "NONE" || params.layoutMode === null || params.layoutMode === "";
     if (params.layoutMode !== undefined) {
       node.layoutMode = removingLayout ? "NONE" : params.layoutMode;
+      // Turning auto-layout on makes Figma hug the content, undoing the width/height
+      // applied above in this same call: apply them again.
+      if (!removingLayout && (params.width !== undefined || params.height !== undefined) && "resize" in node) {
+        node.resize(
+          params.width  !== undefined ? params.width  : node.width,
+          params.height !== undefined ? params.height : node.height
+        );
+      }
     }
     // Only apply align/spacing when the frame actually has auto-layout active
     if (node.layoutMode !== "NONE") {
@@ -108,6 +118,7 @@ handlers.modify = async (params) => {
     if (params.paddingLeft   !== undefined) node.paddingLeft   = params.paddingLeft;
     if (params.paddingRight  !== undefined) node.paddingRight  = params.paddingRight;
     if (params.itemSpacing   !== undefined) node.itemSpacing   = params.itemSpacing;
+    applyWrapProps(node, params);
     if (params.primaryAxisSizingMode !== undefined) node.primaryAxisSizingMode = params.primaryAxisSizingMode;
     if (params.counterAxisSizingMode !== undefined) node.counterAxisSizingMode = params.counterAxisSizingMode;
     if (params.clipsContent  !== undefined) node.clipsContent  = params.clipsContent;

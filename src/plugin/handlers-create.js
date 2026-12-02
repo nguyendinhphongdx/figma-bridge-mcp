@@ -45,6 +45,12 @@ handlers.create = async (params) => {
     case "GROUP":
       node = buildFrame(params, width, height, fill, stroke, strokeWeight);
       break;
+    case "SECTION":
+      if (parent.type !== "PAGE") {
+        throw new Error("A SECTION can only be created on a page, not inside \"" + parent.name + "\" (" + parent.type + "). Omit parentId or pass a page id.");
+      }
+      node = buildSection(params);
+      break;
     case "RECTANGLE":
       node = buildRectangle(params, width, height, fill, stroke, strokeWeight);
       break;
@@ -74,7 +80,7 @@ handlers.create = async (params) => {
       node = buildImage(params, width, height, cornerRadius, stroke, strokeWeight);
       break;
     default:
-      throw new Error('Unsupported node type: "' + type + '". Use FRAME, RECTANGLE, ELLIPSE, LINE, TEXT, SVG, VECTOR, IMAGE.');
+      throw new Error('Unsupported node type: "' + type + '". Use FRAME, SECTION, RECTANGLE, ELLIPSE, LINE, TEXT, SVG, VECTOR, IMAGE.');
   }
 
   // Apply node-level props before parenting (name can be set any time; opacity/visible are stable)
@@ -85,8 +91,23 @@ handlers.create = async (params) => {
   // BUG-13: FRAME with layoutMode and no explicit width/height → switch to hug-content sizing
   // Must happen before appendChild so auto-layout parent measures correct child size
   if ((type === "FRAME" || type === "GROUP") && params.layoutMode && params.layoutMode !== "NONE") {
-    if (!hasExplicitWidth)  { node.primaryAxisSizingMode   = "AUTO"; }
-    if (!hasExplicitHeight) { node.counterAxisSizingMode   = "AUTO"; }
+    // WHICH axis width/height control depends on direction: width is the primary
+    // axis for HORIZONTAL but the counter axis for VERTICAL. This used to assume
+    // width = primary always, so a VERTICAL frame given a width but no height had
+    // its width set to hug and collapsed (a 640px dialog became 360px). Also, turning
+    // layoutMode on makes Figma hug the content, shrinking the size applied earlier:
+    // put the requested size back, then set the axis modes.
+    var horizontal = params.layoutMode === "HORIZONTAL";
+    var widthMode  = horizontal ? "primaryAxisSizingMode" : "counterAxisSizingMode";
+    var heightMode = horizontal ? "counterAxisSizingMode" : "primaryAxisSizingMode";
+    if (hasExplicitWidth || hasExplicitHeight) {
+      node.resize(hasExplicitWidth ? width : node.width, hasExplicitHeight ? height : node.height);
+    }
+    if (!hasExplicitWidth  && !params[widthMode])  node[widthMode]  = "AUTO";
+    if (!hasExplicitHeight && !params[heightMode]) node[heightMode] = "AUTO";
+    // resize() can flip an axis to FIXED; restore what the caller asked for.
+    if (params[widthMode])  node[widthMode]  = params[widthMode];
+    if (params[heightMode]) node[heightMode] = params[heightMode];
   }
 
   if (parent !== figma.currentPage) {

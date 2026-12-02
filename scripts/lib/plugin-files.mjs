@@ -26,6 +26,8 @@ export const PLUGIN_FILES = [
   "src/plugin/handlers-create.js",
   "src/plugin/handlers-modify.js",
   "src/plugin/handlers-delete-append.js",
+  "src/plugin/handlers-structure.js",
+  "src/plugin/handlers-pages.js",
   "src/plugin/handlers-components.js",
   "src/plugin/handlers-instance-properties.js",
   "src/plugin/handlers-prototype.js",

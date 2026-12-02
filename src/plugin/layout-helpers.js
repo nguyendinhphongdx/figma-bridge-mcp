@@ -13,10 +13,25 @@ function applyCommonProps(node, params, width, height, fill, stroke, strokeWeigh
     node.strokes = solidStroke(stroke, params.strokeOpacity);
     node.strokeWeight = strokeWeight;
     if (params.strokeAlign) node.strokeAlign = params.strokeAlign;
-    // BUG-17: forward strokeDashPattern to Figma dashPattern
-    if (params.strokeDashPattern && Array.isArray(params.strokeDashPattern)) node.dashPattern = params.strokeDashPattern;
+    // BUG-17: forward strokeDashPattern to Figma dashPattern. `dashPattern` (Figma's own
+    // name) is accepted too: it used to be ignored without a word.
+    var dash = params.strokeDashPattern || params.dashPattern;
+    if (Array.isArray(dash)) node.dashPattern = dash;
   }
   if (params.effects) applyEffects(node, params.effects);
+}
+
+// Wrapping auto-layout (rows that flow onto the next line): layoutWrap "WRAP" is
+// HORIZONTAL-only in Figma; counterAxisSpacing is the gap between wrapped rows.
+function applyWrapProps(node, params) {
+  if (params.layoutWrap !== undefined) {
+    if (params.layoutWrap === "WRAP" && node.layoutMode !== "HORIZONTAL") {
+      throw new Error("layoutWrap \"WRAP\" needs layoutMode \"HORIZONTAL\" (got \"" + node.layoutMode + "\").");
+    }
+    node.layoutWrap = params.layoutWrap;
+  }
+  if (params.counterAxisSpacing !== undefined) node.counterAxisSpacing = params.counterAxisSpacing;
+  if (params.counterAxisAlignContent !== undefined) node.counterAxisAlignContent = params.counterAxisAlignContent;
 }
 
 // Apply auto-layout props to a FRAME node (create or modify path).
@@ -42,6 +57,7 @@ function applyAutoLayout(node, params) {
   if (params.paddingLeft   !== undefined) node.paddingLeft   = params.paddingLeft;
   if (params.paddingRight  !== undefined) node.paddingRight  = params.paddingRight;
   if (params.itemSpacing   !== undefined) node.itemSpacing   = params.itemSpacing;
+  applyWrapProps(node, params);
 
   node.primaryAxisSizingMode = params.primaryAxisSizingMode || "FIXED";
   node.counterAxisSizingMode = params.counterAxisSizingMode || "FIXED";

@@ -3,6 +3,10 @@
 // exported from the executor.
 export const WRITE_OPS = [
   "status", "listPages", "setPage", "createPage",
+  // Pages and structure (v2.8.0): delete/rename/reorder pages, page background,
+  // move existing nodes under another parent, fit a Section to its content.
+  "deletePage", "renamePage", "movePage", "setPageBackground",
+  "reparent", "fitSection",
   "query", "create", "modify", "delete", "append",
   "listComponents", "instantiate",
   "ensure_library", "get_library_tokens",
@@ -49,6 +53,8 @@ export const READ_OPS = [
   "get_css", "get_design_context", "get_component_map", "get_unmapped_components",
   // Shareable link for a node (v2.7.0)
   "get_link",
+  // Page background colour (v2.8.0)
+  "getPageBackground",
 ];
 
 export const ALL_OPS = [...WRITE_OPS, ...READ_OPS];

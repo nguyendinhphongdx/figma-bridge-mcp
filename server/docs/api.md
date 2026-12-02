@@ -8,6 +8,18 @@
 await figma.listPages()                              // [{ id, name }, ...]
 await figma.setPage({ name: "Dashboard" })           // switch page
 await figma.createPage({ name: "Signals" })          // create (no-op if exists)
+
+// Manage pages (v2.8.0). id or name selects the page.
+await figma.renamePage({ name: "Draft", newName: "BA Mockups" })
+await figma.movePage({ name: "BA Mockups", index: 0 })          // 0 = first; clamped to the end
+await figma.deletePage({ name: "Scratch" })                      // empty page: no ceremony
+await figma.deletePage({ name: "Old", force: true })             // a page with content or component masters needs force
+// → { deleted: false, blocked: "has-content" | "contains-components", childCount, hint } without force
+// Deleting the page you are viewing switches to another page first (result.switchedTo).
+
+// Page background colour (hex or CSS name). Omit name/id for the current page.
+await figma.getPageBackground({ name: "BA Mockups" })            // → { hex, opacity, backgrounds }
+await figma.setPageBackground({ name: "BA Mockups", color: "#FFFFFF" })
 ```
 
 ---
@@ -37,6 +49,11 @@ var f = await figma.create({
   padding: 16, itemSpacing: 12,
   primaryAxisSizingMode: "FIXED",   // "FIXED" | "AUTO"
   counterAxisSizingMode: "FIXED",
+  // width/height are honoured per direction: for VERTICAL, width is the counter
+  // axis and height the primary one. An axis you give no size for hugs its content.
+  // Wrapping rows (HORIZONTAL only), e.g. chips on two lines:
+  // layoutWrap: "WRAP", itemSpacing: 8, counterAxisSpacing: 12,  // counterAxisAlignContent: "AUTO" | "SPACE_BETWEEN"
+  // Dashed border (stroke required): dashPattern: [6, 4]   (strokeDashPattern is the same thing)
   // Effects (optional):
   effects: [{ type: "DROP_SHADOW", color: "#00000026", offset: {x:0,y:8}, radius: 24 }],
   // Gradient fill (optional):
@@ -47,6 +64,24 @@ var f = await figma.create({
   insertIndex: 0,   // insert at specific position in parent (v2.5.7+)
 })
 ```
+
+### SECTION (canvas organiser, v2.8.0)
+```js
+// A section lives on a page. Frames created or moved inside it use x/y RELATIVE to the section.
+var sec = await figma.create({ type: "SECTION", name: "Onboarding flow", x: 0, y: 0, width: 1600, height: 900, fill: "#FFFFFF" })
+var s1  = await figma.create({ type: "FRAME", name: "Welcome", parentId: sec.id, x: 40, y: 40, width: 390, height: 844 })
+await figma.clone({ id: otherFrameId, parentId: sec.id, x: 470, y: 40 })     // works with a section as parent
+
+// Fit the section to its content (+ padding); children stay put on the canvas:
+await figma.fitSection({ id: sec.id, padding: 40 })
+
+// Move existing nodes into / out of a section (or any frame, group or page). Ids and
+// component links survive, unlike copy + delete. keepPosition (default true) keeps
+// them where they are on the canvas; false keeps Figma's own result.
+await figma.reparent({ ids: [s1.id, "12:34"], parentId: sec.id })
+await figma.reparent({ id: s1.id, parentId: pageId })                         // back to the page
+```
+A SECTION cannot be created inside a frame (and `reparent` refuses it) — sections sit on pages.
 
 ### RECTANGLE
 ```js
@@ -212,6 +247,7 @@ await figma.set_viewport({ center: { x: 500, y: 300 }, zoom: 0.5 })
 
 // Sandbox helpers (v2.5.10+)
 await figma.getNodeById("89:393")                     // read node detail by ID
+await figma.getChildren("89:393")                     // direct children [{ id, name, type, ... }] — read then write in one call
 await figma.zoom_to_fit({ nodeIds: ["1:2"] })         // alias for set_viewport
 await figma.getCurrentPage()                          // returns current page info
 ```
@@ -233,6 +269,7 @@ const result = await figma.batch([
 ---
 
 ## Read Operations (also available in figma_write for chaining)
+(`figma_read screenshot` / `export_image` / `export_svg` retry once on a timeout, at half the scale for images, and say so in the result.)
 ```js
 var { nodes } = await figma.get_selection();
 var { dataUrl } = await figma.screenshot({ id: f.id, scale: 2 });

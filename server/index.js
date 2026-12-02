@@ -14,6 +14,7 @@ import { executeCode } from "./code-executor.js";
 import { TOOLS } from "./tool-definitions.js";
 import { getDocs } from "./api-docs.js";
 import { exportFiles } from "./export-files.js";
+import { designSystem } from "./design-system.js";
 import { sendReadWithRetry } from "./read-retry.js";
 
 // ── Bridge connection strategy ─────────────────────────────────────────────
@@ -332,6 +333,24 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params: { name, argumen
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     } catch (e) {
       return err("figma_export_files failed: " + e.message);
+    }
+  }
+
+  // ── figma_design_system ───────────────────────────────────────────────────
+  // Reads and writes files on disk and rebuilds components, so it is its own tool too.
+  if (name === "figma_design_system") {
+    const action = args && args.action;
+    if (action !== "validate") {
+      if (useHttpProxy) {
+        const health = await httpProxy.checkHealth();
+        if (!health.pluginConnected) return notConnected();
+      } else if (!bridge.isPluginConnected()) return notConnected();
+    }
+    try {
+      const result = await designSystem(args || {}, bridge);
+      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+    } catch (e) {
+      return err("figma_design_system failed: " + e.message);
     }
   }
 

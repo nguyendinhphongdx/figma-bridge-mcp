@@ -1,0 +1,310 @@
+// Rebuild a design-system spec inside a Figma file by driving the plugin's
+// existing operations (create, applyVariable, createComponent, combineVariants...).
+// The translation from a spec node to `create` params is pure (nodeToParams) so
+// it is tested without Figma; the walk that issues the calls takes a bridge.
+import { expandVariants, orderComponents, parseVariantName, variantName } from "./design-spec.js";
+
+const GAP = 24;
+
+/** Spec fill entries (get_design shape) -> what `create` understands. */
+function toCreateFill(f) {
+  if (!f || f.visible === false) return null;
+  if (f.type === "SOLID") return f.opacity !== undefined ? { hex: f.color, opacity: f.opacity } : { hex: f.color };
+  if (f.type === "GRADIENT_LINEAR" || f.type === "GRADIENT_RADIAL") {
+    // get_design reports the angle as atan2(m10, m00) of the transform; the builder
+    // writes [[cos, sin], [-sin, cos]], so the two are mirror images of each other.
+    const reported = f.gradientAngle !== undefined ? f.gradientAngle : 0;
+    return {
+      gradient: {
+        type: f.type,
+        angle: f.type === "GRADIENT_LINEAR" ? (360 - reported) % 360 : undefined,
+        stops: (f.gradientStops || []).map((s) => ({ color: s.color, position: s.position })),
+      },
+    };
+  }
+  return null;   // image fills etc.
+}
+
+/** Spec node -> params for the plugin's `create` (children are created separately). */
+export function nodeToParams(node, parentId) {
+  const p = { type: node.type === "GROUP" || node.type === "COMPONENT" ? "FRAME" : node.type, name: node.name };
+  if (parentId) p.parentId = parentId;
+  if (node.x !== undefined) p.x = node.x;
+  if (node.y !== undefined) p.y = node.y;
+  if (node.w !== undefined) p.width = node.w;
+  if (node.h !== undefined) p.height = node.h;
+
+  if (node.fill !== undefined) p.fill = node.fill;
+  if (node.fillOpacity !== undefined) p.fillOpacity = node.fillOpacity;
+  if (node.fills && node.fills.length) {
+    const first = toCreateFill(node.fills.find((f) => toCreateFill(f)));
+    if (first && first.gradient) p.fill = first.gradient;
+    else if (first && first.hex) { p.fill = first.hex; if (first.opacity !== undefined) p.fillOpacity = first.opacity; }
+  }
+  if (node.stroke !== undefined) p.stroke = node.stroke;
+  if (node.strokeWeight !== undefined) p.strokeWeight = node.strokeWeight;
+  if (node.strokeAlign !== undefined) p.strokeAlign = node.strokeAlign;
+  if (node.radius !== undefined) {
+    if (typeof node.radius === "number") p.cornerRadius = node.radius;
+    else {
+      // get_design reports per-corner radii as { tl, tr, br, bl }; create takes them by Figma's names.
+      p.topLeftRadius = node.radius.tl; p.topRightRadius = node.radius.tr;
+      p.bottomRightRadius = node.radius.br; p.bottomLeftRadius = node.radius.bl;
+    }
+  }
+  if (node.opacity !== undefined) p.opacity = node.opacity;
+  if (node.hidden) p.visible = false;
+  if (node.clips) p.clipsContent = true;
+  if (node.effects) p.effects = node.effects;
+  if (node.layoutAlign) p.layoutAlign = node.layoutAlign;
+  if (node.layoutGrow) p.layoutGrow = node.layoutGrow;
+  if (node.svg) { p.type = "SVG"; p.svg = node.svg; }
+
+  const l = node.layout;
+  if (l && l.mode && l.mode !== "NONE") {
+    p.layoutMode = l.mode;
+    if (l.itemSpacing !== undefined) p.itemSpacing = l.itemSpacing;
+    if (l.align) p.primaryAxisAlignItems = l.align;
+    if (l.crossAlign) p.counterAxisAlignItems = l.crossAlign;
+    if (l.paddingTop !== undefined) p.paddingTop = l.paddingTop;
+    if (l.paddingRight !== undefined) p.paddingRight = l.paddingRight;
+    if (l.paddingBottom !== undefined) p.paddingBottom = l.paddingBottom;
+    if (l.paddingLeft !== undefined) p.paddingLeft = l.paddingLeft;
+    if (l.primarySizing) p.primaryAxisSizingMode = l.primarySizing;
+    if (l.counterSizing) p.counterAxisSizingMode = l.counterSizing;
+    if (l.wrap) p.layoutWrap = l.wrap;
+    if (l.counterAxisSpacing !== undefined) p.counterAxisSpacing = l.counterAxisSpacing;
+  }
+
+  if (node.type === "TEXT" && node.text) {
+    const t = node.text;
+    p.content = t.content;
+    if (t.fontSize !== undefined) p.fontSize = t.fontSize;
+    if (t.fontFamily) p.fontFamily = t.fontFamily;
+    if (t.fontWeight) p.fontWeight = t.fontWeight;
+    // create only understands a pixel number here; "auto" / "120%" strings would break it.
+    if (typeof t.lineHeight === "number") p.lineHeight = t.lineHeight;
+    if (t.letterSpacing !== undefined) p.letterSpacing = t.letterSpacing;
+    if (t.align) p.textAlign = String(t.align).toUpperCase();
+    if (t.alignVertical) p.textAlignVertical = t.alignVertical;
+    if (t.autoResize) p.textAutoResize = t.autoResize;
+  }
+  return p;
+}
+
+/** Plan for one component: what to create, in what order. Pure, for tests. */
+export function planComponent(name, entry) {
+  const variants = entry.kind === "set" ? expandVariants(entry) : [{ props: {}, node: entry.base }];
+  return variants.map((v, i) => ({
+    index: i,
+    props: v.props,
+    componentName: entry.kind === "set" ? variantName(v.props) : name,
+    node: v.node,
+  }));
+}
+
+// ── executing against a bridge ───────────────────────────────────────────────
+
+function tokenField(field) {
+  // `fill` etc. are the names applyVariable accepts.
+  return field;
+}
+
+async function resolveInstance(ctx, ref, variant) {
+  const built = ctx.built[ref];
+  if (built) {
+    if (built.kind === "component") return built.id;
+    const key = variant ? variantName(variant) : built.defaultKey;
+    return built.variants[key] || built.variants[built.defaultKey];
+  }
+  // Already in the file: a plain component, or a set whose variant we pick by name.
+  const local = ctx.local;
+  const plain = (local.components || []).find((c) => c.name === ref);
+  if (plain) return plain.id;
+  const set = (local.componentSets || []).find((s) => s.name === ref);
+  if (set) {
+    const tree = await ctx.bridge.sendOperation("get_design", { id: set.id, depth: 1, detail: "minimal" }, ctx.sid);
+    const kids = ((tree && tree.tree && tree.tree.children) || []).filter((k) => k.type === "COMPONENT");
+    const want = variant ? variantName(variant) : null;
+    const hit = (want && kids.find((k) => k.name === want)) || kids[0];
+    if (hit) return hit.id;
+  }
+  return null;
+}
+
+async function buildTree(ctx, node, parentId, report, path, siblingIndex) {
+  if (node.instance) {
+    const id = await resolveInstance(ctx, node.instance.ref, node.instance.variant);
+    if (!id) {
+      report.skipped.push({ path, name: node.name, reason: "instance of \"" + node.instance.ref + "\" could not be found; left out" });
+      return null;
+    }
+    const inst = await ctx.bridge.sendOperation("instantiate", {
+      componentId: id, parentId, x: node.x || 0, y: node.y || 0,
+    }, ctx.sid);
+    if (node.w !== undefined && node.h !== undefined && node.layoutAlign !== "STRETCH") { /* size follows the main component */ }
+    if (node.layoutAlign || node.layoutGrow) {
+      await ctx.bridge.sendOperation("modify", { id: inst.id, layoutAlign: node.layoutAlign, layoutGrow: node.layoutGrow }, ctx.sid);
+    }
+    report.built++;
+    return inst.id;
+  }
+
+  const params = nodeToParams(node, parentId);
+  const made = await ctx.bridge.sendOperation("create", params, ctx.sid);
+  const id = made && made.id;
+  if (!id) throw new Error("create returned no id for \"" + node.name + "\"");
+  report.built++;
+  if (made.warnings && made.warnings.length) report.warnings.push({ path, name: node.name, warnings: made.warnings });
+
+  // Token bindings (literal values are already on the node, so a missing token only costs the link).
+  if (node.tokens) {
+    for (const field of Object.keys(node.tokens)) {
+      if (!ctx.tokenNames.has(node.tokens[field])) { report.unboundTokens.push({ path, field, token: node.tokens[field] }); continue; }
+      try {
+        await ctx.bridge.sendOperation("applyVariable", { nodeId: id, field: tokenField(field), variableName: node.tokens[field] }, ctx.sid);
+        report.bound++;
+      } catch (e) {
+        report.unboundTokens.push({ path, field, token: node.tokens[field], error: e.message });
+      }
+    }
+  }
+  // `create` always builds TEXT in Inter and ignores fontFamily, so set the real font afterwards.
+  if (node.type === "TEXT" && node.text && node.text.fontFamily && node.text.fontFamily !== "Inter") {
+    try { await ctx.bridge.sendOperation("modify", { id, fontFamily: node.text.fontFamily, fontWeight: node.text.fontWeight }, ctx.sid); }
+    catch (e) { report.warnings.push({ path, name: node.name, warnings: ["font " + node.text.fontFamily + " " + (node.text.fontWeight || "") + ": " + e.message] }); }
+  }
+  if (node.textStyle && ctx.styleNames.has(node.textStyle)) {
+    try { await ctx.bridge.sendOperation("applyTextStyle", { nodeId: id, styleName: node.textStyle }, ctx.sid); }
+    catch (e) { report.warnings.push({ path, name: node.name, warnings: ["text style \"" + node.textStyle + "\": " + e.message] }); }
+  }
+
+  const kids = node.children || [];
+  for (let i = 0; i < kids.length; i++) {
+    await buildTree(ctx, kids[i], id, report, path + "/" + i, i);
+  }
+  return id;
+}
+
+export async function importTokens(spec, bridge, sid, report) {
+  const tokens = spec.tokens || {};
+  const existing = await bridge.sendOperation("get_variables", {}, sid);
+  const have = new Map();
+  for (const c of (existing && existing.collections) || []) {
+    for (const v of c.variables || []) have.set(v.name, { id: v.id, collection: c.name });
+  }
+  const collections = new Map((existing.collections || []).map((c) => [c.name, c]));
+  const names = new Set(have.keys());
+
+  const byCollection = new Map();
+  for (const v of tokens.variables || []) {
+    if (!byCollection.has(v.collection)) byCollection.set(v.collection, []);
+    byCollection.get(v.collection).push(v);
+  }
+  for (const [colName, vars] of byCollection) {
+    let col = collections.get(colName);
+    let modeIds = null;
+    if (!col) {
+      const created = await bridge.sendOperation("createVariableCollection", { name: colName }, sid);
+      col = { id: created.id, modes: created.modes };
+      report.tokens.collectionsCreated++;
+      const specModes = vars[0].modes || [];
+      modeIds = {};
+      if (created.modes[0] && specModes[0]) {
+        if (created.modes[0].name !== specModes[0]) {
+          await bridge.sendOperation("renameVariableMode", { collectionId: created.id, modeId: created.modes[0].id, newName: specModes[0] }, sid);
+        }
+        modeIds[specModes[0]] = created.modes[0].id;
+      }
+      for (const m of specModes.slice(1)) {
+        const added = await bridge.sendOperation("addVariableMode", { collectionId: created.id, modeName: m }, sid);
+        modeIds[m] = added.modeId;
+      }
+    } else {
+      modeIds = {};
+      for (const m of col.modes || []) modeIds[m.name] = m.id;
+    }
+    for (const v of vars) {
+      if (have.has(v.name)) { report.tokens.variablesKept++; continue; }
+      const modes = Object.keys(v.values || {});
+      const first = modes[0];
+      const created = await bridge.sendOperation("createVariable", {
+        name: v.name, collectionId: col.id, resolvedType: v.type, value: v.values[first],
+      }, sid);
+      report.tokens.variablesCreated++;
+      names.add(v.name);
+      for (const m of modes.slice(1)) {
+        if (!modeIds[m]) continue;
+        await bridge.sendOperation("setVariableValue", { variableId: created.id, collectionId: col.id, modeId: modeIds[m], value: v.values[m] }, sid);
+      }
+    }
+  }
+  for (const v of tokens.variables || []) names.add(v.name);
+  return names;
+}
+
+export async function importTextStyles(spec, bridge, sid, report) {
+  const have = await bridge.sendOperation("get_styles", {}, sid);
+  const names = new Set(((have && have.textStyles) || []).map((s) => s.name));
+  for (const s of (spec.tokens && spec.tokens.textStyles) || []) {
+    if (names.has(s.name)) { report.tokens.textStylesKept++; continue; }
+    try {
+      await bridge.sendOperation("createTextStyle", {
+        name: s.name, fontFamily: s.fontFamily, fontWeight: s.fontWeight, fontSize: s.fontSize,
+        lineHeight: s.lineHeight, letterSpacing: s.letterSpacing,
+      }, sid);
+      report.tokens.textStylesCreated++;
+    } catch (e) {
+      report.warnings.push({ path: "tokens.textStyles", name: s.name, warnings: [e.message] });
+    }
+    names.add(s.name);
+  }
+  return names;
+}
+
+/** Build every component in dependency order. Returns { built: {name: {...}} }. */
+export async function importComponents(spec, bridge, sid, ctxExtra, report) {
+  const { order } = orderComponents(spec);
+  const local = await bridge.sendOperation("get_local_components", {}, sid);
+  const ctx = Object.assign({ bridge, sid, local, built: {} }, ctxExtra);
+  const existingNames = new Set([...(local.components || []).map((c) => c.name), ...(local.componentSets || []).map((s) => s.name)]);
+
+  for (const name of order) {
+    const entry = spec.components[name];
+    if (existingNames.has(name)) {
+      report.components.push({ name, status: "skipped", reason: "a component with this name already exists in the file" });
+      continue;
+    }
+    const plan = planComponent(name, entry);
+    const sub = { built: 0, bound: 0, skipped: [], warnings: [], unboundTokens: [] };
+    const compIds = [];
+    const maxW = Math.max(...plan.map((p) => p.node.w || 100));
+    let ok = true;
+    for (const step of plan) {
+      const node = Object.assign({}, step.node, { name: step.componentName });
+      // Variants sit side by side so they do not overlap once combined.
+      node.x = step.index * (maxW + GAP);
+      node.y = 0;
+      const frameId = await buildTree(ctx, node, null, sub, "r", 0);
+      const made = await bridge.sendOperation("createComponent", { nodeId: frameId, name: step.componentName }, sid);
+      compIds.push({ id: made.id, key: variantName(step.props), props: step.props });
+    }
+    let result;
+    if (entry.kind === "set") {
+      result = await bridge.sendOperation("combineVariants", { ids: compIds.map((c) => c.id), name }, sid);
+      const variants = {};
+      for (const c of compIds) variants[c.key] = c.id;
+      ctx.built[name] = { kind: "set", id: result.id, variants, defaultKey: compIds[0].key };
+    } else {
+      ctx.built[name] = { kind: "component", id: compIds[0].id };
+    }
+    report.components.push({
+      name, status: "built", kind: entry.kind, variants: plan.length,
+      nodes: sub.built, tokensBound: sub.bound,
+      unboundTokens: sub.unboundTokens, skipped: sub.skipped, warnings: sub.warnings, ok,
+    });
+  }
+  return ctx.built;
+}
+
+export { parseVariantName };

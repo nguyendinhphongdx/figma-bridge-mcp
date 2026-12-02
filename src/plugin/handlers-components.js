@@ -20,6 +20,30 @@ handlers.loadAllPagesAsync = async function() {
   return { loaded: true, pageCount: figma.root.children.length };
 };
 
+// combineVariants — merge COMPONENT nodes into one component set. Each component's
+// name must already be its variant string ("size=sm, state=hover"); Figma reads the
+// properties from those names. Components keep the x/y they have now, so place them
+// apart first or they will overlap inside the set.
+handlers.combineVariants = async function(params) {
+  var ids = params.ids || [];
+  if (!Array.isArray(ids) || ids.length < 1) throw new Error("combineVariants needs ids: an array of COMPONENT node ids");
+  var nodes = [];
+  for (var i = 0; i < ids.length; i++) {
+    var n = await findNodeByIdAsync(ids[i]);
+    if (!n) throw new Error("Node not found: " + ids[i]);
+    if (n.type !== "COMPONENT") throw new Error("combineVariants needs COMPONENT nodes; " + ids[i] + " is " + n.type + ". Convert it with createComponent first.");
+    nodes.push(n);
+  }
+  var parent = nodes[0].parent || figma.currentPage;
+  var set = figma.combineAsVariants(nodes, parent);
+  if (params.name) set.name = params.name;
+  invalidateComponentNames();
+  return {
+    id: set.id, name: set.name, key: set.key || null,
+    variants: set.children.map(function(c) { return { id: c.id, name: c.name }; }),
+  };
+};
+
 handlers.instantiate = async function(params) {
   var componentId   = params.componentId   || null;
   var componentName = params.componentName || null;

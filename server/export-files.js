@@ -84,7 +84,7 @@ function realpathDeepest(p) {
   }
 }
 
-function isInside(root, target) {
+export function isInside(root, target) {
   const norm = (s) => (IS_WIN ? s.toLowerCase() : s);
   const rel = path.relative(norm(root), norm(target));
   return rel === "" || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel));

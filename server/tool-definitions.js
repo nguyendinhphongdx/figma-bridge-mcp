@@ -174,4 +174,35 @@ export const TOOLS = [
       required: [],
     },
   },
+  {
+    name: "figma_design_system",
+    description:
+      "Turn a Figma file's design system into a portable spec on disk, and rebuild it in any other file. " +
+      "action \"export\": reads variables, text styles, components and component sets (variants) into design-system.json " +
+      "plus ONE snapshot image per component (all its variants in a grid) under snapshots/. " +
+      "action \"import\": reads that spec and creates the tokens first, then the components in dependency order " +
+      "(variants are combined into a component set); names that already exist are kept, never overwritten. " +
+      "action \"compare\": renders the components of the CURRENT file and compares each variant with the snapshot, so you can see whether a rebuild looks the same. " +
+      "action \"validate\": checks a spec without touching Figma. " +
+      "Export and import both return a fidelity report listing what could not be captured or rebuilt (image fills, mixed text styles, instance overrides, non-variant component properties). " +
+      "To use one design system in another file: export from file A, then import with sessionId of file B (see figma_status for sessions). " +
+      "Files are read and written only inside ./figma-exports (default ./figma-exports/design-system) plus FIGMA_EXPORT_ROOTS, like figma_export_files.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["export", "import", "compare", "validate"], description: "What to do." },
+        outputDir: { type: "string", description: "export: absolute folder inside an allowed export folder. Default ./figma-exports/design-system." },
+        specPath: { type: "string", description: "import / compare / validate: absolute path of design-system.json." },
+        nodeIds: { type: "array", items: { type: "string" }, description: "export: only these components or component sets (ids of the set, not of a single variant)." },
+        namePattern: { type: "string", description: "export / compare: only components whose name matches (wildcard *), e.g. \"btn/*\"." },
+        name: { type: "string", description: "export: name stored in the spec (default \"design-system\")." },
+        scale: { type: "number", description: "export: snapshot scale 0.5 to 4 (default 2)." },
+        threshold: { type: "number", description: "compare: share of differing pixels still counted as a match, 0 to 1 (default 0.005)." },
+        channelTolerance: { type: "number", description: "compare: per-channel difference ignored as anti-aliasing noise, 0 to 255 (default 8)." },
+        overwrite: { type: "boolean", description: "export: replace an existing spec and snapshots (default false)." },
+        sessionId: { type: "string", description: "Target a specific Figma file/tab. Omit to auto-select." },
+      },
+      required: ["action"],
+    },
+  },
 ];

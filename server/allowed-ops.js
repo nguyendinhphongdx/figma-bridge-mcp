@@ -9,6 +9,8 @@ export const WRITE_OPS = [
   "reparent", "fitSection",
   "query", "create", "modify", "delete", "append",
   "listComponents", "instantiate",
+  // Merge COMPONENT nodes into a component set / variants (v2.9.0)
+  "combineVariants",
   "ensure_library", "get_library_tokens",
   // Design token operations (v1.7.0+)
   "createVariableCollection", "createVariable", "applyVariable",

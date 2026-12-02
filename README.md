@@ -46,13 +46,13 @@ flowchart LR
     A["Claude Code · Cursor · Windsurf<br/>VS Code · Antigravity · any MCP client"]
   end
   subgraph Server["figma-bridge-mcp  (Node)"]
-    B["MCP server<br/>6 tools · stdio"]
+    B["MCP server<br/>7 tools · stdio"]
     C["Code sandbox<br/>runs figma_write code"]
     D["HTTP bridge<br/>127.0.0.1:47451"]
   end
   subgraph Figma["Figma Desktop"]
     E["Plugin UI<br/>long-poll client"]
-    F["Plugin main thread<br/>74 operations"]
+    F["Plugin main thread<br/>75 operations"]
     G[("Figma document")]
   end
   A <-->|"MCP / stdio"| B
@@ -231,6 +231,7 @@ The server exposes six MCP tools.
 | `figma_read` | Extract design data: trees, tokens, CSS, components, screenshots. |
 | `figma_rules` | One markdown rule sheet: color tokens, text styles, variables, components. Call once per session. |
 | `figma_export_files` | Save frames as PNG, JPG or SVG **files on disk** and get back their paths (not the images). Select by `nodeIds` or `namePattern` (`Workspace/*`). Writes only inside allowed folders. |
+| `figma_design_system` | Turn a file's tokens and components (with variants) into a portable `design-system.json` plus one snapshot image per component, rebuild it in another file, and compare a rebuild against the snapshots. `action`: `export`, `import`, `compare`, `validate`. Same folder rules as `figma_export_files`. |
 
 ### Design to code
 
@@ -244,7 +245,7 @@ flowchart LR
   C --> AI
 ```
 
-### `figma_write` — 53 operations
+### `figma_write` — 54 operations
 
 Code runs in a sandbox with the `figma` object; each call is isolated, so re-query node IDs at the start of every call.
 
@@ -267,7 +268,7 @@ await figma.create({
 | **Nodes** | `create` (FRAME, RECTANGLE, ELLIPSE, LINE, TEXT, SVG, VECTOR, IMAGE) · `modify` · `delete` (single or `ids: []`) · `query` · `append` · `clone` (with per-layer `overrides`; a component clones as an instance) · `group` / `ungroup` · `flatten` · `resize` · `batch` (up to 50 ops) |
 | **Pages & view** | `status` · `listPages` · `setPage` · `createPage` · `renamePage` · `movePage` · `deletePage` (content is protected unless `force`) · `setPageBackground` · `set_selection` · `set_viewport` |
 | **Sections & structure** | `create` with `type: "SECTION"` · `fitSection` (hug the content + padding) · `reparent` (move existing nodes under a page, frame, group or section, keeping ids and position) |
-| **Components** | `listComponents` · `createComponent` · `instantiate` (with per-layer `overrides`) · `setComponentProperties` · `swapComponent` · `addComponentProperty` · `bindComponentProperty` · `unbindComponentProperty` · `removeComponentProperty` |
+| **Components** | `listComponents` · `createComponent` · `combineVariants` · `instantiate` (with per-layer `overrides`) · `setComponentProperties` · `swapComponent` · `addComponentProperty` · `bindComponentProperty` · `unbindComponentProperty` · `removeComponentProperty` |
 | **Tokens & styles** | `setupDesignTokens` (colors, numbers, fonts, text styles, modes in one idempotent call) · variable collections / modes / values · `applyVariable` · `applyTextStyle` · `setFrameVariableMode` · `createPaintStyle` · `createTextStyle` |
 | **Images & icons** | `loadImage(url)` · `loadIcon(name)` · `loadIconIn(name)` — server-side, with a 7-library icon fallback (Ionicons → Fluent → Bootstrap → Phosphor → Tabler → Lucide) |
 | **Prototyping** | `setReactions` / `removeReactions` (click, hover, press → navigate, overlay, swap; Smart Animate and more) · `setScrollBehavior` |
@@ -346,7 +347,7 @@ flowchart LR
 | Layer | Protection |
 |---|---|
 | Network | Binds `127.0.0.1` only. Requests carrying a web-page `Origin` or a non-loopback `Host` get `403`, so a site you have open cannot drive the bridge. |
-| Allowlist | Only the 74 named operations are accepted, on the MCP path and on `/exec`. |
+| Allowlist | Only the 75 named operations are accepted, on the MCP path and on `/exec`. |
 | Sandbox | `figma_write` runs in a Node `vm` context that receives **no host objects** — only strings cross the boundary — and has no `require`, `process`, `fs` or `fetch`. It is hardened against the known constructor escape, but `vm` is not a process boundary: do not run code you do not trust. |
 | Outbound fetch | `loadImage` / `loadIcon` fetch only public `http(s)` URLs; private, loopback and link-local targets are blocked, including after redirects. |
 | Disk writes | `figma_export_files` writes only inside `./figma-exports` (relative to the client's working directory) and folders listed in `FIGMA_EXPORT_ROOTS`. Paths are resolved through symlinks, `..`, UNC and relative paths are refused, file names are reduced to lowercase ASCII, the extension comes from `format`, and existing files are never replaced unless `overwrite: true`. |

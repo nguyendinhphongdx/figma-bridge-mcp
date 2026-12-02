@@ -183,6 +183,21 @@ await figma.delete({ ids: ["1:1", "1:2", "1:3"] })  // batch delete
 
 ---
 
+## Design-system spec (`figma_design_system` tool, not a `figma.*` call)
+Use it to carry a design system between files, or to rebuild one without redrawing.
+```
+figma_design_system { action: "export" }                          // tokens + components + one snapshot sheet each
+figma_design_system { action: "import",  specPath, sessionId }     // sessionId of the TARGET file
+figma_design_system { action: "compare", specPath, sessionId }     // render the file's components, compare with snapshots
+figma_design_system { action: "validate", specPath }
+```
+- Variants are stored as differences from the first variant; a variant that changes structure keeps its whole tree.
+- Tokens are stored by name next to the literal value, so a rebuild is right even when a token is missing.
+- Import never overwrites: a component or token that already exists is kept and reported as `skipped`/`kept`.
+- The report lists what could not be captured: image fills, mixed text styles, instance overrides, and text/boolean/instance-swap **component properties** (recorded in the spec but not re-created or re-bound; variant properties are).
+- `compare` cuts each variant out of the snapshot sheet; a `match` means at most `threshold` (default 0.5%) of pixels differ by more than `channelTolerance` (default 8). Missing fonts show up as a difference.
+- `figma.combineVariants({ ids, name })` merges COMPONENT nodes whose names are `prop=value` strings into one component set. Place the components apart first.
+
 ## Components
 ```js
 await figma.listComponents()

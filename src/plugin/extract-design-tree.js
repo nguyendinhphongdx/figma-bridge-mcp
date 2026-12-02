@@ -257,7 +257,11 @@ function extractDesignTree(node, depth, maxDepth, detailLevel, filterInvisible) 
     // Issue #2: expose source component reference
     try {
       var mainComp = node.mainComponent;
-      if (mainComp) { info.componentName = mainComp.name; info.componentId = mainComp.id; }
+      if (mainComp) {
+        info.componentName = mainComp.name; info.componentId = mainComp.id;
+        // A variant's own name is only "size=sm"; the set name says which component it is.
+        if (mainComp.parent && mainComp.parent.type === "COMPONENT_SET") info.componentSetName = mainComp.parent.name;
+      }
     } catch(e) {}
     try { if (node.overrides && node.overrides.length) info.overrideCount = node.overrides.length; } catch(e) {}
     // Issue #4: expose explicit component property values on this instance

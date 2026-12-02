@@ -2,6 +2,12 @@
 
 
 
+## Unreleased
+
+- **New tool `figma_design_system`.** Carries a design system between Figma files as data. `export` writes `design-system.json` (variables with modes, text styles, components and component sets with their variants stored as differences, token bindings by name) plus one snapshot image per component with all variants in a grid. `import` rebuilds it in another file (tokens first, then components in dependency order; variants are combined into a set; existing names are kept, never overwritten). `compare` renders the current file's components and compares each variant with the snapshot. `validate` checks a spec offline. Both export and import return a fidelity report of what could not be captured (image fills, mixed text styles, instance overrides, text/boolean/instance-swap component properties).
+- New plugin operation `combineVariants`, and `get_design` now reports `componentSetName` on instances. **Re-import the plugin** after upgrading.
+- Tried against a real file for the export and compare half (`btn/*`: three components, all matched their snapshots). The import half has only run against an in-memory stand-in so far.
+
 ## [2.8.0] — 2026-12-02
 
 - **Fix: several open Figma files are now separate sessions.** The plugin never told the bridge which file it was, so every file polled as `_default` and shared one queue; pinning a `sessionId` could not work. The plugin now announces `<file-name-slug>-<4 chars>` (listed by `figma_status`), and the first poll waits until it knows it. When one MCP server forwards to another over HTTP, the pinned `sessionId` is no longer dropped on the way. **Re-import the plugin** to pick this up.

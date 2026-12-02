@@ -1,6 +1,9 @@
 # Changelog
 
 
+## Unreleased
+
+- `figma_design_system` `action: "lint"`: read-only check of frames (`nodeIds`) for hardcoded colours, text without a text style, frames redrawn from a known component, and instances of components not in the file (`server/design-lint.js`).
 
 ## [2.9.0] — 2026-12-02
 

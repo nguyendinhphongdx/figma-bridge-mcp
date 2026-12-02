@@ -7,7 +7,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { allowedRoots, globToRegExp, isInside, resolveOutputDir, slugify, writeFileSafe } from "./export-files.js";
-import { buildComponentEntry, buildLookups, buildTokens, orderComponents, SPEC_VERSION, validateSpec, variantName, parseVariantName } from "./design-spec.js";
+import { lintTree } from "./design-lint.js";
+import { buildComponentEntry, buildLookups, buildTokens, newReport, normalizeNode, orderComponents, SPEC_VERSION, validateSpec, variantName, parseVariantName } from "./design-spec.js";
 import { importComponents, importTextStyles, importTokens } from "./design-import.js";
 import { compareImages, crop, decodePng } from "./png-compare.js";
 
@@ -225,14 +226,40 @@ export async function validateDesignSystem(a) {
   return r;
 }
 
+// ── lint (read-only) ─────────────────────────────────────────────────────────
+
+export async function lintDesignSystem(a, bridge) {
+  const ids = Array.isArray(a.nodeIds) ? a.nodeIds.map(String) : [];
+  if (!ids.length) throw new Error("lint needs nodeIds: the frames (screens) to check.");
+  if (ids.length > 20) throw new Error("At most 20 frames per lint.");
+  const sid = a.sessionId;
+  const vars = await bridge.sendOperation("get_variables", {}, sid);
+  const styles = await bridge.sendOperation("get_styles", {}, sid);
+  const lookups = buildLookups(vars, styles);
+  const local = await bridge.sendOperation("get_local_components", {}, sid);
+  const known = new Set([
+    ...(local.componentSets || []).map((s) => s.name),
+    ...(local.components || []).filter((c) => !parseVariantName(c.name)).map((c) => c.name),
+  ]);
+  const frames = [];
+  for (const id of ids) {
+    const res = await bridge.sendOperation("get_design", { id, depth: 20, detail: "full" }, sid);
+    const tree = res && res.tree ? res.tree : res;
+    const norm = normalizeNode(tree, lookups, newReport(), "", false, true);
+    frames.push({ id, name: tree.name, ...lintTree(norm, { known }) });
+  }
+  return { knownComponents: known.size, frames };
+}
+
 export async function designSystem(args, bridge) {
   const a = args || {};
   switch (a.action) {
+    case "lint":     return lintDesignSystem(a, bridge);
     case "export":   return exportDesignSystem(a, bridge);
     case "import":   return importDesignSystem(a, bridge);
     case "compare":  return compareDesignSystem(a, bridge);
     case "validate": return validateDesignSystem(a);
-    default: throw new Error('action must be "export", "import", "compare" or "validate".');
+    default: throw new Error('action must be "export", "import", "compare", "validate" or "lint".');
   }
 }
 

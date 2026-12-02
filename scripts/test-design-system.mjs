@@ -209,6 +209,18 @@ ok("re-importing an identical component is not a conflict", again2.components.ev
   ok("the conflict is also a warning", rep2.warnings.some((w) => w.path === "components.select"));
 }
 
+{
+  // An instance inside a component keeps its component-property values.
+  const C = createMockFigma();
+  const withProps = JSON.parse(fs.readFileSync(out.specPath, "utf8"));
+  withProps.components.select.base.children[1].instance.properties = { label: "Hi" };
+  const propsPath = path.join(path.dirname(out.specPath), "props.json");
+  fs.writeFileSync(propsPath, JSON.stringify(withProps));
+  await D.designSystem({ action: "import", specPath: propsPath }, C.bridge);
+  const inst = [...C.nodes.values()].find((n) => n.type === "INSTANCE" && n.props);
+  ok("import applies an instance's component-property values", !!inst && inst.props.label === "Hi", JSON.stringify(inst && inst.props));
+}
+
 // ── safety ───────────────────────────────────────────────────────────────────
 console.log("\n── safety ──");
 ok("export refuses a folder outside the allowed roots", /outside the allowed/.test(await rejects(D.designSystem({ action: "export", outputDir: os.tmpdir() }, A.bridge)) || ""));

@@ -142,6 +142,13 @@ async function buildTree(ctx, node, parentId, report, path, siblingIndex) {
     const inst = await ctx.bridge.sendOperation("instantiate", {
       componentId: id, parentId, x: node.x || 0, y: node.y || 0,
     }, ctx.sid);
+    if (node.instance.properties && Object.keys(node.instance.properties).length) {
+      try {
+        await ctx.bridge.sendOperation("setComponentProperties", { id: inst.id, properties: node.instance.properties }, ctx.sid);
+      } catch (e) {
+        report.warnings.push({ path, name: node.name, warnings: ["component properties of this instance were not applied: " + e.message] });
+      }
+    }
     if (node.layoutAlign || node.layoutGrow) {
       await ctx.bridge.sendOperation("modify", { id: inst.id, layoutAlign: node.layoutAlign, layoutGrow: node.layoutGrow }, ctx.sid);
     }

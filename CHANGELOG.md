@@ -1,11 +1,12 @@
 # Changelog
 
 
-## Unreleased
+## [2.10.0] — 2026-12-02
 
 - `figma_design_system` `action: "lint"`: read-only check of frames (`nodeIds`) for hardcoded colours, text without a text style, frames redrawn from a known component, and instances of components not in the file (`server/design-lint.js`).
 - lint also warns on `handmade-component` (a filled, rounded frame holding exactly one text, likely a hand-drawn button).
 - import now rebuilds a component's `description` (`createComponent` and `combineVariants` accept it), and a same-name conflict is detected by comparing base, variants and variantProps field by field. **Re-import the plugin.**
+- import applies the component-property values of nested instances (`setComponentProperties`); a failure is a warning, not an error.
 - import: a component that already exists under the same name is still skipped, but if it differs from the spec (size, colour or structure) the report marks it `conflict: true` and adds a warning, because instances will use the existing one.
 
 ## [2.9.0] — 2026-12-02

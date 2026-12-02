@@ -418,4 +418,4 @@ Plugin files share one scope when concatenated; their order lives in `scripts/li
 
 ## License
 
-[MIT](LICENSE) © [nguyendinhphongdx](https://github.com/nguyendinhphongdx). Forked from [TranHoaiHung/figma-ui-mcp](https://github.com/TranHoaiHung/figma-ui-mcp); the original copyright notice is preserved in [LICENSE](LICENSE).
+[MIT](LICENSE) © [nguyendinhphongdx](https://github.com/nguyendinhphongdx).

@@ -58,9 +58,9 @@ export function createMockFigma() {
     }
     if (n.type === "COMPONENT_SET") {
       const size = setSize(n); t.width = size.w; t.height = size.h;
-      t.description = ""; t.componentPropertyDefinitions = n.defs;
+      t.description = n.description || ""; t.componentPropertyDefinitions = n.defs;
     }
-    if (n.type === "COMPONENT") t.description = "";
+    if (n.type === "COMPONENT") t.description = n.description || "";
     if (n.children.length && depth > 0) t.children = n.children.map((id) => treeOf(nodes.get(id), depth - 1));
     return t;
   }
@@ -143,14 +143,14 @@ export function createMockFigma() {
       if (layoutAlign) n.params.layoutAlign = layoutAlign; if (layoutGrow) n.params.layoutGrow = layoutGrow;
       return { id };
     },
-    async createComponent({ nodeId, name }) {
+    async createComponent({ nodeId, name, description }) {
       const n = nodes.get(nodeId); if (n.type !== "FRAME") throw new Error("Can only convert FRAME or GROUP to component, got: " + n.type);
-      n.type = "COMPONENT"; if (name) n.name = name; return { id: n.id, name: n.name };
+      n.type = "COMPONENT"; if (name) n.name = name; if (typeof description === "string") n.description = description; return { id: n.id, name: n.name };
     },
-    async combineVariants({ ids, name }) {
+    async combineVariants({ ids, name, description }) {
       const id = newId();
       const defs = {};
-      const set = { id, type: "COMPONENT_SET", name: name || "Component set", params: {}, children: [], parentId: null, defs };
+      const set = { id, type: "COMPONENT_SET", name: name || "Component set", params: {}, children: [], parentId: null, defs, description: description || "" };
       nodes.set(id, set); pageChildren.push(id);
       for (const cid of ids) {
         const c = nodes.get(cid); if (c.type !== "COMPONENT") throw new Error("combineVariants needs COMPONENT nodes");

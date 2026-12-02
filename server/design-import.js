@@ -142,7 +142,6 @@ async function buildTree(ctx, node, parentId, report, path, siblingIndex) {
     const inst = await ctx.bridge.sendOperation("instantiate", {
       componentId: id, parentId, x: node.x || 0, y: node.y || 0,
     }, ctx.sid);
-    if (node.w !== undefined && node.h !== undefined && node.layoutAlign !== "STRETCH") { /* size follows the main component */ }
     if (node.layoutAlign || node.layoutGrow) {
       await ctx.bridge.sendOperation("modify", { id: inst.id, layoutAlign: node.layoutAlign, layoutGrow: node.layoutGrow }, ctx.sid);
     }
@@ -262,12 +261,7 @@ export async function importTextStyles(spec, bridge, sid, report) {
   return names;
 }
 
-// Cheap shape fingerprint: enough to tell "same component" from "another file's btn/primary".
-function shape(n) {
-  if (!n) return null;
-  return [n.type, n.w, n.h, n.fill, n.stroke, n.radius, (n.children || []).map(shape)];
-}
-
+// Compares the spec with what the file already holds, field by field (a node's x/y never enters the spec).
 async function existingDiffers(ctx, name, entry) {
   if (!ctx.lookups) return null;
   const found = (ctx.local.componentSets || []).concat(ctx.local.components || []).find((c) => c.name === name);
@@ -276,9 +270,12 @@ async function existingDiffers(ctx, name, entry) {
     const res = await ctx.bridge.sendOperation("get_design", { id: found.id, depth: 20, detail: "full" }, ctx.sid);
     const { entry: live } = buildComponentEntry(res && res.tree ? res.tree : res, ctx.lookups);
     if (live.kind !== entry.kind) return "kind " + live.kind + " vs " + entry.kind;
-    if (JSON.stringify(shape(live.base)) !== JSON.stringify(shape(entry.base))) return "base size, colour or structure differs";
-    return null;
-  } catch { return null; }                                  // cannot tell: stay quiet rather than cry wolf
+    const diff = [];
+    for (const k of ["base", "variants", "variantProps"]) {
+      if (JSON.stringify(live[k] === undefined ? null : live[k]) !== JSON.stringify(entry[k] === undefined ? null : entry[k])) diff.push(k);
+    }
+    return diff.length ? "differs in " + diff.join(", ") : null;
+  } catch (e) { return { unknown: e.message }; }
 }
 
 /** Build every component in dependency order. Returns { built: {name: {...}} }. */
@@ -293,7 +290,9 @@ export async function importComponents(spec, bridge, sid, ctxExtra, report) {
     if (existingNames.has(name)) {
       const item = { name, status: "skipped", reason: "a component with this name already exists in the file" };
       const drift = await existingDiffers(ctx, name, entry);
-      if (drift) {
+      if (drift && drift.unknown) {
+        item.reason += "; it could not be compared with the spec (" + drift.unknown + ")";
+      } else if (drift) {
         item.conflict = true;
         item.reason += ", and it DIFFERS from the spec (" + drift + "). Instances will use the existing one. Rename or delete it in the file, then import again.";
         report.warnings.push({ path: "components." + name, warnings: ["existing component differs from the spec: " + drift] });
@@ -312,12 +311,12 @@ export async function importComponents(spec, bridge, sid, ctxExtra, report) {
       node.x = step.index * (maxW + GAP);
       node.y = 0;
       const frameId = await buildTree(ctx, node, null, sub, "r", 0);
-      const made = await bridge.sendOperation("createComponent", { nodeId: frameId, name: step.componentName }, sid);
+      const made = await bridge.sendOperation("createComponent", { nodeId: frameId, name: step.componentName, description: entry.kind === "set" ? undefined : (entry.description || undefined) }, sid);
       compIds.push({ id: made.id, key: variantName(step.props), props: step.props });
     }
     let result;
     if (entry.kind === "set") {
-      result = await bridge.sendOperation("combineVariants", { ids: compIds.map((c) => c.id), name }, sid);
+      result = await bridge.sendOperation("combineVariants", { ids: compIds.map((c) => c.id), name, description: entry.description || undefined }, sid);
       const variants = {};
       for (const c of compIds) variants[c.key] = c.id;
       ctx.built[name] = { kind: "set", id: result.id, variants, defaultKey: compIds[0].key };

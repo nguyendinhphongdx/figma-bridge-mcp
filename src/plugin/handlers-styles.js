@@ -88,6 +88,7 @@ handlers.createComponent = async function(params) {
   }
 
   if (name) component.name = name;
+  if (typeof params.description === "string") component.description = params.description;
   invalidateComponentNames();   // so create() sees this component straight away
 
   return {

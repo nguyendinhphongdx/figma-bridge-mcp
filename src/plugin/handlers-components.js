@@ -37,6 +37,7 @@ handlers.combineVariants = async function(params) {
   var parent = nodes[0].parent || figma.currentPage;
   var set = figma.combineAsVariants(nodes, parent);
   if (params.name) set.name = params.name;
+  if (typeof params.description === "string") set.description = params.description;
   invalidateComponentNames();
   return {
     id: set.id, name: set.name, key: set.key || null,

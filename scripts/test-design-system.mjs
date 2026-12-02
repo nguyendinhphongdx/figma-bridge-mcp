@@ -122,6 +122,7 @@ async function buildSelectbox(m) {
 
 const A = createMockFigma();
 const setA = await buildSelectbox(A);
+{ const setNode = A.nodes.get(setA.id); setNode.description = "Use for single choice. Prefer over radio when > 4 options."; }
 
 const roots = D.designSystem ? null : null;
 const out = await D.designSystem({ action: "export" }, A.bridge);
@@ -188,6 +189,10 @@ ok("compare: an edited variant is reported as differing, the others still match"
 const again = await D.designSystem({ action: "import", specPath: out.specPath }, B.bridge);
 ok("re-importing keeps what exists", again.components.every((c) => c.status === "skipped") && again.tokens.variablesCreated === 0 && again.tokens.variablesKept === 3, JSON.stringify(again.components.map((c) => c.status)));
 
+{
+  const specB = JSON.parse(fs.readFileSync(out2.specPath, "utf8"));
+  ok("a component's description survives export -> import -> export", specB.components.select.description === "Use for single choice. Prefer over radio when > 4 options.", specB.components.select.description);
+}
 ok("a component edited in the target (variant turned red) is reported as a conflict", again.components.find((c) => c.name === "select").conflict === true && !again.components.find((c) => c.name === "icon/chevron").conflict, JSON.stringify(again.components));
 closedB.params.fill = "#ffffff";                         // undo the edit
 const again2 = await D.designSystem({ action: "import", specPath: out.specPath }, B.bridge);

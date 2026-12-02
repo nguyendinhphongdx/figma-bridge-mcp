@@ -188,6 +188,22 @@ ok("compare: an edited variant is reported as differing, the others still match"
 const again = await D.designSystem({ action: "import", specPath: out.specPath }, B.bridge);
 ok("re-importing keeps what exists", again.components.every((c) => c.status === "skipped") && again.tokens.variablesCreated === 0 && again.tokens.variablesKept === 3, JSON.stringify(again.components.map((c) => c.status)));
 
+ok("a component edited in the target (variant turned red) is reported as a conflict", again.components.find((c) => c.name === "select").conflict === true && !again.components.find((c) => c.name === "icon/chevron").conflict, JSON.stringify(again.components));
+closedB.params.fill = "#ffffff";                         // undo the edit
+const again2 = await D.designSystem({ action: "import", specPath: out.specPath }, B.bridge);
+ok("re-importing an identical component is not a conflict", again2.components.every((c) => c.status === "skipped" && !c.conflict), JSON.stringify(again2.components));
+{
+  // Same name, different component (another file's "select"): skipped, but loudly.
+  const other = JSON.parse(fs.readFileSync(out.specPath, "utf8"));
+  other.components.select.base.w = 999;
+  const otherPath = path.join(path.dirname(out.specPath), "other.json");
+  fs.writeFileSync(otherPath, JSON.stringify(other));
+  const rep2 = await D.designSystem({ action: "import", specPath: otherPath }, B.bridge);
+  const sel2 = rep2.components.find((c) => c.name === "select");
+  ok("a same-named but different component is reported as a conflict", sel2.status === "skipped" && sel2.conflict === true && /DIFFERS/.test(sel2.reason), JSON.stringify(sel2));
+  ok("the conflict is also a warning", rep2.warnings.some((w) => w.path === "components.select"));
+}
+
 // ── safety ───────────────────────────────────────────────────────────────────
 console.log("\n── safety ──");
 ok("export refuses a folder outside the allowed roots", /outside the allowed/.test(await rejects(D.designSystem({ action: "export", outputDir: os.tmpdir() }, A.bridge)) || ""));

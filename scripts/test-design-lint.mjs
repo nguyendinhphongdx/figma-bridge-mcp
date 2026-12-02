@@ -28,6 +28,8 @@ ok("a hardcoded stroke is reported", rules("hardcoded-stroke").length === 1);
 ok("text without a style is reported, styled text is not", rules("text-without-style").length === 1 && rules("text-without-style")[0].name === "title");
 ok("a frame named like a known component is flagged as redrawn", rules("redrawn-component").length === 1 && rules("redrawn-component")[0].component === "button");
 ok("an instance of an unknown component is flagged", rules("unknown-component").length === 1 && rules("unknown-component")[0].ref === "avatar");
+ok("a filled rounded frame with one text is a handmade-component warning",
+  lintTree({ type: "FRAME", name: "S", children: [{ type: "FRAME", name: "Buy now", fill: "#f00", radius: 6, children: [{ type: "TEXT", name: "t", textStyle: "x", tokens: { fill: "a" } }] }] }, { known }).findings.some((f) => f.rule === "handmade-component" && f.severity === "warning"));
 ok("an instance of a known component is clean", !r.findings.some((f) => f.name === "btn"));
 ok("hex colours are counted, most used first", r.hardcodedColours[0].value === "#111827" || r.hardcodedColours.length >= 3, JSON.stringify(r.hardcodedColours));
 ok("with no known components, unknown-component is silent", lintTree(screen, {}).findings.every((f) => f.rule !== "unknown-component"));

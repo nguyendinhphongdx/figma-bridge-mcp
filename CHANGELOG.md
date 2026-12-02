@@ -4,6 +4,8 @@
 ## Unreleased
 
 - `figma_design_system` `action: "lint"`: read-only check of frames (`nodeIds`) for hardcoded colours, text without a text style, frames redrawn from a known component, and instances of components not in the file (`server/design-lint.js`).
+- lint also warns on `handmade-component` (a filled, rounded frame holding exactly one text, likely a hand-drawn button).
+- import: a component that already exists under the same name is still skipped, but if it differs from the spec (size, colour or structure) the report marks it `conflict: true` and adds a warning, because instances will use the existing one.
 
 ## [2.9.0] — 2026-12-02
 

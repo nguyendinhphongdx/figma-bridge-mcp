@@ -141,7 +141,8 @@ export async function importDesignSystem(a, bridge) {
   };
   const tokenNames = await importTokens(spec, bridge, sid, report);
   const styleNames = await importTextStyles(spec, bridge, sid, report);
-  await importComponents(spec, bridge, sid, { tokenNames, styleNames }, report);
+  const lookups = buildLookups(await bridge.sendOperation("get_variables", {}, sid), await bridge.sendOperation("get_styles", {}, sid));
+  await importComponents(spec, bridge, sid, { tokenNames, styleNames, lookups }, report);
   report.validationWarnings = check.warnings;
   return report;
 }

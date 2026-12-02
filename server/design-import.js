@@ -2,7 +2,7 @@
 // existing operations (create, applyVariable, createComponent, combineVariants...).
 // The translation from a spec node to `create` params is pure (nodeToParams) so
 // it is tested without Figma; the walk that issues the calls takes a bridge.
-import { expandVariants, orderComponents, parseVariantName, variantName } from "./design-spec.js";
+import { buildComponentEntry, expandVariants, orderComponents, parseVariantName, variantName } from "./design-spec.js";
 
 const GAP = 24;
 
@@ -262,6 +262,25 @@ export async function importTextStyles(spec, bridge, sid, report) {
   return names;
 }
 
+// Cheap shape fingerprint: enough to tell "same component" from "another file's btn/primary".
+function shape(n) {
+  if (!n) return null;
+  return [n.type, n.w, n.h, n.fill, n.stroke, n.radius, (n.children || []).map(shape)];
+}
+
+async function existingDiffers(ctx, name, entry) {
+  if (!ctx.lookups) return null;
+  const found = (ctx.local.componentSets || []).concat(ctx.local.components || []).find((c) => c.name === name);
+  if (!found) return null;
+  try {
+    const res = await ctx.bridge.sendOperation("get_design", { id: found.id, depth: 20, detail: "full" }, ctx.sid);
+    const { entry: live } = buildComponentEntry(res && res.tree ? res.tree : res, ctx.lookups);
+    if (live.kind !== entry.kind) return "kind " + live.kind + " vs " + entry.kind;
+    if (JSON.stringify(shape(live.base)) !== JSON.stringify(shape(entry.base))) return "base size, colour or structure differs";
+    return null;
+  } catch { return null; }                                  // cannot tell: stay quiet rather than cry wolf
+}
+
 /** Build every component in dependency order. Returns { built: {name: {...}} }. */
 export async function importComponents(spec, bridge, sid, ctxExtra, report) {
   const { order } = orderComponents(spec);
@@ -272,7 +291,14 @@ export async function importComponents(spec, bridge, sid, ctxExtra, report) {
   for (const name of order) {
     const entry = spec.components[name];
     if (existingNames.has(name)) {
-      report.components.push({ name, status: "skipped", reason: "a component with this name already exists in the file" });
+      const item = { name, status: "skipped", reason: "a component with this name already exists in the file" };
+      const drift = await existingDiffers(ctx, name, entry);
+      if (drift) {
+        item.conflict = true;
+        item.reason += ", and it DIFFERS from the spec (" + drift + "). Instances will use the existing one. Rename or delete it in the file, then import again.";
+        report.warnings.push({ path: "components." + name, warnings: ["existing component differs from the spec: " + drift] });
+      }
+      report.components.push(item);
       continue;
     }
     const plan = planComponent(name, entry);

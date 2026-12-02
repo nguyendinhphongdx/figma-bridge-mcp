@@ -6,6 +6,7 @@
 //   hardcoded-fill / hardcoded-stroke  a visible colour that is not bound to a variable
 //   text-without-style                 TEXT not tied to a text style
 //   redrawn-component                  a FRAME/GROUP named like a known component, not an instance of it
+//   handmade-component (warning)       a filled, rounded FRAME holding exactly one TEXT: probably a hand-drawn button/chip/tag
 //   unknown-component                  an INSTANCE whose component is not in this file's local components
 //
 // A node inside an instance is the component's own business and is not walked
@@ -33,6 +34,9 @@ export function lintTree(root, { known = new Set() } = {}) {
       if (ref && known.size && !known.has(ref)) add("unknown-component", n, path, { ref });
     } else if (!isRoot && DRAWN.has(n.type) && n.name && known.has(n.name)) {
       add("redrawn-component", n, path, { component: n.name });
+    } else if (!isRoot && n.type === "FRAME" && n.fill !== undefined && n.fillOpacity !== 0 && n.radius
+      && n.children && n.children.length === 1 && n.children[0].type === "TEXT") {
+      add("handmade-component", n, path, { severity: "warning", hint: "looks like a hand-drawn button/chip; use an instance of a component" });
     }
     (n.children || []).forEach((c, i) => walk(c, path + "/" + i, false));
   })(root, "", true);

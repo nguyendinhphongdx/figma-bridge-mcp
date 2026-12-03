@@ -1,6 +1,10 @@
 # Changelog
 
 
+## [2.10.4] — 2026-12-03
+
+- Fix: the plugin window and `figma_status` reported `2.10.2` for the 2.10.3 build (`plugin/code.js` was generated before the version bump). `scripts/test-plugin-version.mjs` now fails if the generated plugin and `package.json` disagree.
+
 ## [2.10.3] — 2026-12-03
 
 - **Fix: instances came out with no component name on real Figma.** The plugin declares `documentAccess: "dynamic-page"`, where the synchronous `node.mainComponent` throws, and the error was swallowed. So `get_design`, `get_selection`, `get_component_map`, `get_design_context`, `get_node_detail` and `scan_design` never reported `componentName` / `componentSetName`, and `figma_design_system` export wrote `instance.ref = null` for every nested instance (import then dropped all of them). The main components are now resolved with `getMainComponentAsync` before the tree walk. An instance whose component cannot be read (an external library) is marked `componentUnresolved: true`. **Re-import the plugin.**

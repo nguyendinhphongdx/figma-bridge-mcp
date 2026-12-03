@@ -143,6 +143,43 @@ async function resolveInstance(ctx, ref, variant) {
   return null;
 }
 
+// Names (without the "#id" Figma appends) of the properties the target component really has, or null when
+// they cannot be read. The component ids come from what this import built, else from the file.
+async function definedPropertyNames(ctx, ref) {
+  ctx.propNames = ctx.propNames || new Map();
+  if (ctx.propNames.has(ref)) return ctx.propNames.get(ref);
+  let names = null;
+  try {
+    const built = ctx.built[ref];
+    const local = ctx.local || {};
+    const hit = built || (local.componentSets || []).concat(local.components || []).find((c) => c.name === ref);
+    if (hit && hit.id) {
+      const res = await ctx.bridge.sendOperation("get_design", { id: hit.id, depth: 1, detail: "full" }, ctx.sid);
+      const defs = (res && res.tree ? res.tree : res || {}).componentPropertyDefinitions;
+      if (defs && typeof defs === "object") names = new Set(Object.keys(defs).map((k) => k.split("#")[0]));
+    }
+  } catch { names = null; }
+  ctx.propNames.set(ref, names);
+  return names;
+}
+
+// Only send the instance properties the component has, under their plain names. The rest (TEXT / BOOLEAN /
+// INSTANCE_SWAP properties, which import does not rebuild) are counted for one warning instead of N plugin errors.
+async function propertiesTheComponentHas(ctx, ref, properties, report) {
+  if (!properties || !Object.keys(properties).length) return null;
+  const names = await definedPropertyNames(ctx, ref);
+  const out = {};
+  const misses = (report.propertyMisses = report.propertyMisses || {});
+  for (const key of Object.keys(properties)) {
+    const base = key.split("#")[0];
+    if (names && !names.has(base)) {
+      const m = (misses[key] = misses[key] || { count: 0, error: "not defined on the rebuilt component" });
+      m.count++;
+    } else out[base] = properties[key];
+  }
+  return out;
+}
+
 async function buildTree(ctx, node, parentId, report, path, siblingIndex) {
   if (node.instance) {
     const id = await resolveInstance(ctx, node.instance.ref, node.instance.variant);
@@ -154,16 +191,17 @@ async function buildTree(ctx, node, parentId, report, path, siblingIndex) {
       componentId: id, parentId, x: node.x || 0, y: node.y || 0,
     }, ctx.sid);
     if (ctx.created) ctx.created.push(inst.id);
-    if (node.instance.properties && Object.keys(node.instance.properties).length) {
+    const props = await propertiesTheComponentHas(ctx, node.instance.ref, node.instance.properties, report);
+    if (props && Object.keys(props).length) {
       try {
-        await ctx.bridge.sendOperation("setComponentProperties", { id: inst.id, properties: node.instance.properties }, ctx.sid);
+        await ctx.bridge.sendOperation("setComponentProperties", { id: inst.id, properties: props }, ctx.sid);
       } catch (e) {
         // The plugin refuses the whole call when one key is unknown (typically a TEXT / BOOLEAN / INSTANCE_SWAP
         // property that this import does not rebuild). Apply them one by one so the rest still land.
         const misses = (report.propertyMisses = report.propertyMisses || {});
-        for (const key of Object.keys(node.instance.properties)) {
+        for (const key of Object.keys(props)) {
           try {
-            await ctx.bridge.sendOperation("setComponentProperties", { id: inst.id, properties: { [key]: node.instance.properties[key] } }, ctx.sid);
+            await ctx.bridge.sendOperation("setComponentProperties", { id: inst.id, properties: { [key]: props[key] } }, ctx.sid);
           } catch (e2) {
             const m = (misses[key] = misses[key] || { count: 0, error: e2.message });
             m.count++;

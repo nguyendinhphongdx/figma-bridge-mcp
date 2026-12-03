@@ -61,6 +61,7 @@ export function createMockFigma() {
       t.description = n.description || ""; t.componentPropertyDefinitions = n.defs;
     }
     if (n.type === "COMPONENT") t.description = n.description || "";
+    if (n.type === "COMPONENT" && n.name === "icon/chevron") t.componentPropertyDefinitions = { "label#1:0": { type: "TEXT", defaultValue: "x" }, size: { type: "VARIANT", defaultValue: "sm" } };
     if (n.children.length && depth > 0) t.children = n.children.map((id) => treeOf(nodes.get(id), depth - 1));
     return t;
   }

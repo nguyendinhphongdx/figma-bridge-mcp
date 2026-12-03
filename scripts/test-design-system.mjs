@@ -313,7 +313,8 @@ ok("re-importing an identical component is not a conflict", again2.components.ev
   fs.writeFileSync(mixedPath, JSON.stringify(mixed));
   const repM = await D.designSystem({ action: "import", specPath: mixedPath }, P.bridge);
   const instM = [...P.nodes.values()].find((n) => n.type === "INSTANCE" && n.props);
-  ok("the properties the component does have are still applied", !!instM && instM.props["label#1:0"] === "Hi" && instM.props.size === "lg" && !("nope#9:9" in instM.props), JSON.stringify(instM && instM.props));
+  ok("a property the component does not have is never sent: one call per instance, none per key", P.calls.filter((o) => o === "setComponentProperties").length === [...P.nodes.values()].filter((x) => x.type === "INSTANCE" && x.props).length, String(P.calls.filter((o) => o === "setComponentProperties").length));
+  ok("the properties the component does have are still applied", !!instM && instM.props.label === "Hi" && instM.props.size === "lg" && !("nope#9:9" in instM.props) && !("nope" in instM.props), JSON.stringify(instM && instM.props));
   const selM = repM.components.find((c) => c.name === "select");
   ok("the unknown one is reported once for the component, not once per call", selM.warnings.filter((w) => /not applied/.test(w.warnings.join(" "))).length === 1 && /nope#9:9/.test(JSON.stringify(selM.warnings)), JSON.stringify(selM.warnings));
 }

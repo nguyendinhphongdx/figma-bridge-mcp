@@ -153,7 +153,7 @@
     </div>
     <div>
       <h1>Bridge MCP for Figma</h1>
-      <p>AI-powered design bridge · port <span id="port-display" onclick="changePort()" style="cursor:pointer;text-decoration:underline dotted;color:#7c5bf5" title="Open settings">47451</span></p>
+      <p>AI-powered design bridge <span id="plugin-version" style="opacity:.7"></span> · port <span id="port-display" onclick="changePort()" style="cursor:pointer;text-decoration:underline dotted;color:#7c5bf5" title="Open settings">47451</span></p>
     </div>
     <button class="icon-btn" onclick="openSettings()" title="Settings" aria-label="Settings">&#9881;</button>
   </header>
@@ -480,6 +480,7 @@
       if (msg.type === "session-info") {
         sessionId = msg.sessionId || null;
         fileName = msg.fileName || null;
+        if (msg.version) { var ve = document.getElementById("plugin-version"); if (ve) ve.textContent = "v" + msg.version; }
         if (sessionId) log("Session: " + sessionId + " (" + fileName + ")", "info");
         return;
       }

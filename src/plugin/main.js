@@ -38,7 +38,7 @@ var bridgeSessionId = (function() {
 })();
 
 function postSessionInfo() {
-  figma.ui.postMessage({ type: "session-info", sessionId: bridgeSessionId, fileName: figma.root.name });
+  figma.ui.postMessage({ type: "session-info", sessionId: bridgeSessionId, fileName: figma.root.name, version: "{{PLUGIN_VERSION}}" });
 }
 postSessionInfo();
 

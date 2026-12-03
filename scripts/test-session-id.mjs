@@ -30,6 +30,7 @@ console.log("\n[plugin announces its file]");
 const a = boot("Dashboard v2 (Copy)");
 const info = a.posted.find((m) => m.type === "session-info");
 assert("session-info is posted on load", !!info);
+assert("session-info carries the plugin version", typeof info.version === "string" && info.version.length > 0, String(info.version));
 assert("carries the file name", info && info.fileName === "Dashboard v2 (Copy)");
 assert("id is a readable slug plus a suffix", info && /^dashboard-v2-copy-[a-z0-9]{1,4}$/.test(info.sessionId), info && info.sessionId);
 

@@ -1,6 +1,10 @@
 # Changelog
 
 
+## [2.10.1] — 2026-12-03
+
+- The plugin window now shows its version next to the title (`v2.10.1`), so you can tell whether the zip you loaded is current.
+
 ## [2.10.0] — 2026-12-02
 
 - `figma_design_system` `action: "lint"`: read-only check of frames (`nodeIds`) for hardcoded colours, text without a text style, frames redrawn from a known component, and instances of components not in the file (`server/design-lint.js`).

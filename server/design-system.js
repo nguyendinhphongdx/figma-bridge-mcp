@@ -41,6 +41,27 @@ function readSpecFile(specPath, roots) {
 
 // ── export ───────────────────────────────────────────────────────────────────
 
+// Every component and component set in the file, as export targets.
+async function allLocalTargets(bridge, sid) {
+  const local = await bridge.sendOperation("get_local_components", {}, sid);
+  const sets = (local.componentSets || []).map((x) => ({ id: x.id, name: x.name, kind: "set" }));
+  const plain = (local.components || []).filter((c) => !parseVariantName(c.name)).map((c) => ({ id: c.id, name: c.name, kind: "component" }));
+  return sets.concat(plain);
+}
+
+// How many times each component is referenced by instances inside one spec entry.
+function refsOf(entry) {
+  const counts = new Map();
+  const walk = (n) => {
+    if (!n) return;
+    if (n.instance && n.instance.ref) counts.set(n.instance.ref, (counts.get(n.instance.ref) || 0) + 1);
+    (n.children || []).forEach(walk);
+  };
+  walk(entry.base);
+  for (const v of entry.variants || []) walk(v.tree);
+  return counts;
+}
+
 async function pickTargets(a, bridge, sid) {
   const local = await bridge.sendOperation("get_local_components", {}, sid);
   const sets = (local.componentSets || []).map((s) => ({ id: s.id, name: s.name, kind: "set" }));
@@ -88,7 +109,10 @@ export async function exportDesignSystem(a, bridge) {
   const summary = [], errors = [];
   const usedFiles = new Set();
 
-  for (const t of targets) {
+  const wantDeps = a.includeDependencies === true;
+  const pool = wantDeps ? await allLocalTargets(bridge, sid) : null;
+  for (let ti = 0; ti < targets.length; ti++) {
+    const t = targets[ti];
     try {
       const res = await bridge.sendOperation("get_design", { id: t.id, depth: 20, detail: "full" }, sid);
       const tree = res && res.tree ? res.tree : res;
@@ -109,6 +133,16 @@ export async function exportDesignSystem(a, bridge) {
       }
       if (snapshot) entry.snapshot = snapshot;
       spec.components[name] = entry;
+      if (wantDeps) {
+        // Pull in the components this one draws instances of, so the spec is self-contained.
+        for (const ref of refsOf(entry).keys()) {
+          if (targets.some((x) => x.name === ref)) continue;
+          const dep = pool.find((x) => x.name === ref);
+          if (!dep) continue;
+          if (targets.length >= MAX_COMPONENTS) { errors.push({ component: ref, step: "dependency", error: "not exported: the limit of " + MAX_COMPONENTS + " components was reached" }); continue; }
+          targets.push(dep);
+        }
+      }
       summary.push({
         name, kind: entry.kind, variants: entry.kind === "set" ? (entry.variants || []).length + 1 : 1,
         nodes: report.captured, skipped: report.skipped,
@@ -122,17 +156,27 @@ export async function exportDesignSystem(a, bridge) {
 
   const check = validateSpec(spec);
   const specPath = writeFileSafe(dir, SPEC_FILE, JSON.stringify(spec, null, 2) + "\n", overwrite);
+  // Instances that point at a component this spec does not contain: import has to leave them out.
+  const uses = new Map();
+  for (const entry of Object.values(spec.components)) for (const [ref, n] of refsOf(entry)) if (!spec.components[ref]) uses.set(ref, (uses.get(ref) || 0) + n);
+  let localNames = null;
+  if (uses.size) { try { localNames = new Set((await allLocalTargets(bridge, sid)).map((x) => x.name)); } catch { /* unknown */ } }
+  const missingComponents = [...uses.entries()].sort((x, y) => y[1] - x[1]).map(([name, count]) => ({
+    name, instances: count,
+    where: localNames ? (localNames.has(name) ? "in this file, not exported (use includeDependencies)" : "not a component of this file (external library?)") : "unknown",
+  }));
   // One verdict for the whole export, so "no errors" is not mistaken for "nothing lost".
   const unresolvedTokens = summary.reduce((n, c) => n + c.unresolvedTokens.count, 0);
   const unreadableInstances = summary.reduce((n, c) => n + c.skipped.filter((x) => /could not be read/.test(x.reason || "")).length, 0);
   const notes = [];
+  if (missingComponents.length) notes.push(missingComponents.length + " component(s) are used by instances but are not in this spec (" + missingComponents.slice(0, 8).map((m) => m.name).join(", ") + (missingComponents.length > 8 ? ", ..." : "") + "). Import will leave those instances out. Pass includeDependencies: true to export the ones that live in this file; the others must be exported from the file that owns them.");
   if (unresolvedTokens) notes.push(unresolvedTokens + " token binding(s) point to variables that are not in this file (usually an external library). Their resolved values are kept as literals, so the look is preserved, but the link to the token is lost. Export from the library file to keep the tokens.");
   if (unreadableInstances) notes.push(unreadableInstances + " instance(s) have a component this plugin cannot read (usually an external library). Import will leave them out and report the component as incomplete. Export from the library file, or detach those instances first.");
   return {
     directory: dir, specPath,
     tokens: { variables: spec.tokens.variables.length, textStyles: spec.tokens.textStyles.length },
     components: summary, errors, validation: check,
-    fidelity: { complete: !errors.length && !unreadableInstances, unresolvedTokens, unreadableInstances, notes },
+    fidelity: { complete: !errors.length && !unreadableInstances && !missingComponents.length, unresolvedTokens, unreadableInstances, missingComponents, notes },
   };
 }
 
@@ -153,9 +197,11 @@ export async function importDesignSystem(a, bridge) {
   const lookups = buildLookups(await bridge.sendOperation("get_variables", {}, sid), await bridge.sendOperation("get_styles", {}, sid));
   await importComponents(spec, bridge, sid, { tokenNames, styleNames, lookups }, report);
   report.validationWarnings = check.warnings;
+  const failed = report.components.filter((c) => c.status === "failed").map((c) => c.name);
   const incomplete = report.components.filter((c) => c.status === "incomplete").map((c) => c.name);
   const conflicts = report.components.filter((c) => c.conflict).map((c) => c.name);
-  report.complete = incomplete.length === 0 && conflicts.length === 0;
+  report.complete = failed.length === 0 && incomplete.length === 0 && conflicts.length === 0;
+  report.failed = failed;                                  // could not be built (their partial nodes were removed)
   report.incomplete = incomplete;                          // built, but nested instances were left out
   report.conflicts = conflicts;                            // already in the file, and different
   return report;

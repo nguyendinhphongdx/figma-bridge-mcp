@@ -27,6 +27,11 @@ function toCreateFill(f) {
   return null;   // image fills etc.
 }
 
+/** A VECTOR / BOOLEAN_OPERATION with no SVG markup: there is no path to draw, so it becomes an empty frame of the same size. */
+export function isPlaceholder(node) {
+  return (node.type === "VECTOR" || node.type === "BOOLEAN_OPERATION") && !node.svg;
+}
+
 /** Spec node -> params for the plugin's `create` (children are created separately). */
 export function nodeToParams(node, parentId) {
   const p = { type: node.type === "GROUP" || node.type === "COMPONENT" ? "FRAME" : node.type, name: node.name };
@@ -61,6 +66,10 @@ export function nodeToParams(node, parentId) {
   if (node.layoutAlign) p.layoutAlign = node.layoutAlign;
   if (node.layoutGrow) p.layoutGrow = node.layoutGrow;
   if (node.svg) { p.type = "SVG"; p.svg = node.svg; }
+  if (isPlaceholder(node)) {
+    p.type = "FRAME";                                      // `create VECTOR` throws without path data
+    for (const k of ["fill", "fillOpacity", "stroke", "strokeWeight", "strokeAlign", "cornerRadius", "topLeftRadius", "topRightRadius", "bottomRightRadius", "bottomLeftRadius", "effects", "clipsContent"]) delete p[k];
+  }
 
   const l = node.layout;
   if (l && l.mode && l.mode !== "NONE") {
@@ -144,6 +153,7 @@ async function buildTree(ctx, node, parentId, report, path, siblingIndex) {
     const inst = await ctx.bridge.sendOperation("instantiate", {
       componentId: id, parentId, x: node.x || 0, y: node.y || 0,
     }, ctx.sid);
+    if (ctx.created) ctx.created.push(inst.id);
     if (node.instance.properties && Object.keys(node.instance.properties).length) {
       try {
         await ctx.bridge.sendOperation("setComponentProperties", { id: inst.id, properties: node.instance.properties }, ctx.sid);
@@ -162,11 +172,13 @@ async function buildTree(ctx, node, parentId, report, path, siblingIndex) {
   const made = await ctx.bridge.sendOperation("create", params, ctx.sid);
   const id = made && made.id;
   if (!id) throw new Error("create returned no id for \"" + node.name + "\"");
+  if (ctx.created) ctx.created.push(id);
   report.built++;
+  if (isPlaceholder(node)) report.warnings.push({ path, name: node.name, warnings: ["vector shape without SVG markup rebuilt as an empty frame of the same size"] });
   if (made.warnings && made.warnings.length) report.warnings.push({ path, name: node.name, warnings: made.warnings });
 
   // Token bindings (literal values are already on the node, so a missing token only costs the link).
-  if (node.tokens) {
+  if (node.tokens && !isPlaceholder(node)) {
     for (const field of Object.keys(node.tokens)) {
       if (!ctx.tokenNames.has(node.tokens[field])) { report.unboundTokens.push({ path, field, token: node.tokens[field] }); continue; }
       try {
@@ -321,6 +333,8 @@ export async function importComponents(spec, bridge, sid, ctxExtra, report) {
     const top = ctx.nextY || 0;
     ctx.nextY = top + rows * (maxH + GAP) + SET_GAP;
     let ok = true;
+    ctx.created = [];
+    try {
     for (const step of plan) {
       const node = Object.assign({}, step.node, { name: step.componentName });
       // Variants sit side by side so they do not overlap once combined.
@@ -328,17 +342,33 @@ export async function importComponents(spec, bridge, sid, ctxExtra, report) {
       node.y = top + Math.floor(step.index / cols) * (maxH + GAP);
       const frameId = await buildTree(ctx, node, null, sub, "r", 0);
       const made = await bridge.sendOperation("createComponent", { nodeId: frameId, name: step.componentName, description: entry.kind === "set" ? undefined : (entry.description || undefined) }, sid);
+      ctx.created.push(made.id);
       compIds.push({ id: made.id, key: variantName(step.props), props: step.props });
     }
     let result;
     if (entry.kind === "set") {
       result = await bridge.sendOperation("combineVariants", { ids: compIds.map((c) => c.id), name, description: entry.description || undefined }, sid);
+      ctx.created.push(result.id);
       const variants = {};
       for (const c of compIds) variants[c.key] = c.id;
       ctx.built[name] = { kind: "set", id: result.id, variants, defaultKey: compIds[0].key };
     } else {
       ctx.built[name] = { kind: "component", id: compIds[0].id };
     }
+    } catch (e) {
+      // Remove what this component had created so far (these are our own nodes, hence force),
+      // report it, and carry on with the next component.
+      const orphans = ctx.created.slice();
+      let cleaned = 0;
+      if (orphans.length) {
+        try { await bridge.sendOperation("delete", { ids: orphans.reverse(), force: true }, sid); cleaned = orphans.length; } catch { /* best effort */ }
+      }
+      delete ctx.built[name];
+      report.components.push({ name, status: "failed", kind: entry.kind, variants: plan.length, error: e.message, createdBeforeFailure: orphans.length, cleanedUp: cleaned === orphans.length && orphans.length > 0 ? true : (orphans.length === 0 ? true : false), ok: false });
+      ctx.created = null;
+      continue;
+    }
+    ctx.created = null;
     // Leaving things out is not "ok": a component with dropped instances is built but incomplete.
     const incomplete = sub.skipped.some((x) => /instance/i.test(x.reason || ""));
     report.components.push({

@@ -129,7 +129,15 @@ export function createMockFigma() {
       return { components: comps, componentSets: sets, total: comps.length + sets.length };
     },
     async get_design({ id, depth }) { const n = nodes.get(id); if (!n) throw new Error("Node not found: " + id); return { tree: treeOf(n, depth === undefined ? 10 : depth) }; },
+    async delete({ ids }) {
+      const results = [];
+      const drop = (id) => { const n = nodes.get(id); if (!n) return; for (const c of n.children.slice()) drop(c); nodes.delete(id); const i = pageChildren.indexOf(id); if (i >= 0) pageChildren.splice(i, 1); if (n.parentId && nodes.get(n.parentId)) { const k = nodes.get(n.parentId).children; const j = k.indexOf(id); if (j >= 0) k.splice(j, 1); } };
+      for (const id of ids || []) { results.push({ deleted: true, ref: id }); drop(id); }
+      return { results };
+    },
     async create(p) {
+      if (p.type === "VECTOR" && !p.d && !p.paths) throw new Error('[dispatch:create] VECTOR type requires "d" (path data string) or "paths" (array of {d, windingRule})');
+      if (p.name === "boom") throw new Error("[dispatch:create] boom");
       const id = newId();
       const n = { id, type: p.type === "SVG" ? "VECTOR" : p.type, name: p.name || p.type, params: Object.assign({}, p), children: [], parentId: p.parentId || null };
       if (p.type === "TEXT") n.font = { family: "Inter", style: p.fontWeight || "Regular" };

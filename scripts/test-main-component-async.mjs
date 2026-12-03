@@ -49,5 +49,19 @@ const map = await sb.handlers.get_component_map({ id: "2:1" });
 const mapped = (map.instances || map.components || []).find((e) => e.name === "btn");
 ok("get_component_map also resolves it", !!mapped && mapped.componentSetName === "button", JSON.stringify(map).slice(0, 300));
 
+console.log("\n── setComponentProperties on an instance of a variant ──");
+{
+  // Figma throws if you ask a variant for its property definitions; they live on the set.
+  set.componentPropertyDefinitions = { "label#1:0": { type: "TEXT", defaultValue: "Label" } };
+  Object.defineProperty(variant, "componentPropertyDefinitions", { get() { throw new Error("Can only get component property definitions of a component set or non-variant component"); } });
+  let sent = null;
+  i1.setProperties = (p) => { sent = p; };
+  const r = await sb.handlers.setComponentProperties({ id: "3:1", properties: { label: "Hi there" } });
+  ok("a bare property name resolves against the set's definitions", sent && sent["label#1:0"] === "Hi there", JSON.stringify([sent, r]));
+  let msg = "";
+  try { await sb.handlers.setComponentProperties({ id: "3:1", properties: { nope: "x" } }); } catch (e) { msg = e.message; }
+  ok("an unknown name lists the available ones instead of crashing on the variant", /label/.test(msg), msg);
+}
+
 console.log(failed ? "\n" + failed + " FAILED" : "\nall passed");
 process.exit(failed ? 1 : 0);

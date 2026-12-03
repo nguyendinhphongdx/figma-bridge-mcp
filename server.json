@@ -6,12 +6,12 @@
     "url": "https://github.com/nguyendinhphongdx/figma-bridge-mcp",
     "source": "github"
   },
-  "version": "2.10.4",
+  "version": "2.10.5",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@hanoilab/figma-bridge-mcp",
-      "version": "2.10.4",
+      "version": "2.10.5",
       "transport": {
         "type": "stdio"
       }

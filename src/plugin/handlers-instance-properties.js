@@ -22,13 +22,23 @@ async function getMainComponentSafe(instance) {
   return instance.mainComponent;
 }
 
+// Figma refuses componentPropertyDefinitions on a variant ("Can only get component property
+// definitions of a component set or non-variant component"): for a variant they live on its set.
+function propertyDefinitionsOf(main) {
+  if (!main) return {};
+  try {
+    var owner = main.parent && main.parent.type === "COMPONENT_SET" ? main.parent : main;
+    return owner.componentPropertyDefinitions || {};
+  } catch (e) { return {}; }
+}
+
 // Resolve "label" → "label#5:0" using the already-fetched main component's
 // componentPropertyDefinitions. Caller passes `main` so we don't re-fetch it
 // per key.
 function resolvePropertyNameAgainstMain(main, propertyName) {
   if (!main) return null;
-  var defs = main.componentPropertyDefinitions;
-  if (!defs) return null;
+  var defs = propertyDefinitionsOf(main);
+  if (!Object.keys(defs).length) return null;
   if (defs[propertyName]) return propertyName;
   var keys = Object.keys(defs);
   for (var i = 0; i < keys.length; i++) {
@@ -74,8 +84,7 @@ handlers.setComponentProperties = async function(params) {
   }
 
   if (unresolved.length > 0) {
-    var available = (main && main.componentPropertyDefinitions)
-      ? Object.keys(main.componentPropertyDefinitions) : [];
+    var available = Object.keys(propertyDefinitionsOf(main));
     throw new Error(
       "Unknown component property: " + unresolved.join(", ") +
       ". Available on main component: " + (available.length ? available.join(", ") : "(none — call addComponentProperty first)")
@@ -98,7 +107,7 @@ handlers.setComponentProperties = async function(params) {
   // sizing-axes) that may merge after this one. Once both land, this block
   // can be replaced with a call to the shared autoPromoteTextHugForReflow.
   if (typeof node.findAll === "function") {
-    var defs = (main && main.componentPropertyDefinitions) || {};
+    var defs = propertyDefinitionsOf(main);
     var changedKeys = Object.keys(resolvedMap);
     for (var ck = 0; ck < changedKeys.length; ck++) {
       var key = changedKeys[ck];

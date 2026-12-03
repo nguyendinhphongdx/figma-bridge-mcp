@@ -1,6 +1,14 @@
 # Changelog
 
 
+## [2.10.5] — 2026-12-03
+
+- **Fix: `setComponentProperties` failed on any instance of a variant** with "Can only get component property definitions of a component set or non-variant component". Figma only serves the definitions from the component set, so they are read from the set when the main component is a variant. This also broke the property step of `figma_design_system` import.
+- **Fix: import stopped dead on a vector without SVG** (`create VECTOR` needs path data). Such a vector (or boolean operation) is now rebuilt as an empty frame of the same size and reported, and no token is bound to the placeholder.
+- `figma_design_system` import: when a component fails halfway, the nodes it had already created are deleted, the component is reported as `failed` (with `createdBeforeFailure`), the import carries on with the others, and the report has a `failed` list.
+- `figma_design_system` export: `includeDependencies: true` also exports the components that the selected ones draw instances of. Without it, `fidelity.missingComponents` lists every component that instances point at but the spec lacks (and whether it lives in this file or is external), and `fidelity.complete` is false.
+- Not done yet: an update/replace mode for import (a component that already exists is still skipped).
+
 ## [2.10.4] — 2026-12-03
 
 - Fix: the plugin window and `figma_status` reported `2.10.2` for the 2.10.3 build (`plugin/code.js` was generated before the version bump). `scripts/test-plugin-version.mjs` now fails if the generated plugin and `package.json` disagree.

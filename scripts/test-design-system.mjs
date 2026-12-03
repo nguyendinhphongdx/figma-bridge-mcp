@@ -263,6 +263,47 @@ ok("re-importing an identical component is not a conflict", again2.components.ev
   ok("components do not overlap each other", cBottom <= vTop || cTop >= vBottom, JSON.stringify({ vTop, vBottom, cTop, cBottom }));
 }
 
+{
+  // Dependencies: exporting only "select" leaves its icon instances pointing at nothing.
+  const root = path.dirname(path.dirname(out.specPath));
+  const only = await D.designSystem({ action: "export", nodeIds: [setA.id], outputDir: path.join(root, "only-select") }, A.bridge);
+  ok("a selection without its dependencies is reported as incomplete, naming what is missing", only.fidelity.complete === false && only.fidelity.missingComponents.some((m) => m.name === "icon/chevron" && m.instances >= 1 && /includeDependencies/.test(m.where)), JSON.stringify(only.fidelity));
+  ok("only the selected component was exported", only.components.map((c) => c.name).join() === "select");
+  const withDeps = await D.designSystem({ action: "export", nodeIds: [setA.id], includeDependencies: true, outputDir: path.join(root, "with-deps") }, A.bridge);
+  ok("includeDependencies also exports the components the selection draws", withDeps.components.map((c) => c.name).sort().join() === "icon/chevron,select" && withDeps.fidelity.complete === true && withDeps.fidelity.missingComponents.length === 0, JSON.stringify(withDeps.fidelity));
+}
+
+{
+  // A vector without SVG cannot be rebuilt (create VECTOR needs path data): empty frame, and the import goes on.
+  const V = createMockFigma();
+  const vec = JSON.parse(fs.readFileSync(out.specPath, "utf8"));
+  vec.components.select.base.children.push({ type: "VECTOR", name: "arrow", w: 12, h: 12, fill: "#ff0000", tokens: { fill: "accent" } });
+  const vecPath = path.join(path.dirname(out.specPath), "vec.json");
+  fs.writeFileSync(vecPath, JSON.stringify(vec));
+  const repV = await D.designSystem({ action: "import", specPath: vecPath }, V.bridge);
+  const selV = repV.components.find((c) => c.name === "select");
+  ok("a vector without svg no longer aborts the import", selV.status === "built" || selV.status === "incomplete", JSON.stringify(selV));
+  const ph = [...V.nodes.values()].find((n) => n.name === "arrow");
+  ok("it is rebuilt as an empty frame of the same size, with no fill", ph && ph.type === "FRAME" && ph.params.width === 12 && ph.params.fill === undefined, JSON.stringify(ph && ph.params));
+  ok("and the report says so", selV.warnings.some((w) => /without SVG/.test(w.warnings.join(" "))));
+  ok("its token is not applied to the placeholder", !ph.bound || !ph.bound.fills);
+}
+
+{
+  // One component failing halfway: its half-built nodes are removed, the others still import.
+  const F = createMockFigma();
+  const bad = JSON.parse(fs.readFileSync(out.specPath, "utf8"));
+  bad.components.select.base.children.push({ type: "FRAME", name: "boom", w: 5, h: 5 });
+  const badPath = path.join(path.dirname(out.specPath), "boom.json");
+  fs.writeFileSync(badPath, JSON.stringify(bad));
+  const repF = await D.designSystem({ action: "import", specPath: badPath }, F.bridge);
+  const selF = repF.components.find((c) => c.name === "select"), iconF = repF.components.find((c) => c.name === "icon/chevron");
+  ok("a failing component is reported as failed with its error", selF.status === "failed" && /boom/.test(selF.error) && selF.createdBeforeFailure > 0, JSON.stringify(selF));
+  ok("the other components are still built", iconF.status === "built");
+  ok("no orphan node of the failed component is left on the page", ![...F.nodes.values()].some((n) => /^state=/.test(n.name) || n.name === "label"), [...F.nodes.values()].map((n) => n.name).join());
+  ok("the whole import says it is not complete and names the failure", repF.complete === false && repF.failed.includes("select"), JSON.stringify([repF.complete, repF.failed]));
+}
+
 // ── safety ───────────────────────────────────────────────────────────────────
 console.log("\n── safety ──");
 ok("export refuses a folder outside the allowed roots", /outside the allowed/.test(await rejects(D.designSystem({ action: "export", outputDir: os.tmpdir() }, A.bridge)) || ""));

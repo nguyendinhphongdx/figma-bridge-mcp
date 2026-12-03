@@ -193,6 +193,7 @@ export const TOOLS = [
         action: { type: "string", enum: ["export", "import", "compare", "validate", "lint"], description: "What to do." },
         outputDir: { type: "string", description: "export: absolute folder inside an allowed export folder. Default ./figma-exports/design-system." },
         specPath: { type: "string", description: "import / compare / validate: absolute path of design-system.json." },
+        includeDependencies: { type: "boolean", description: "export: also export the components that the selected ones draw instances of (repeats until nothing new is needed, up to 50 in total). Without it, fidelity.missingComponents lists what instances point at but the spec lacks." },
         nodeIds: { type: "array", items: { type: "string" }, description: "lint: the frames (screens) to check. export: only these components or component sets (ids of the set, not of a single variant)." },
         namePattern: { type: "string", description: "export / compare: only components whose name matches (wildcard *), e.g. \"btn/*\"." },
         name: { type: "string", description: "export: name stored in the spec (default \"design-system\")." },

@@ -1,6 +1,14 @@
 # Changelog
 
 
+## [2.10.3] — 2026-12-03
+
+- **Fix: instances came out with no component name on real Figma.** The plugin declares `documentAccess: "dynamic-page"`, where the synchronous `node.mainComponent` throws, and the error was swallowed. So `get_design`, `get_selection`, `get_component_map`, `get_design_context`, `get_node_detail` and `scan_design` never reported `componentName` / `componentSetName`, and `figma_design_system` export wrote `instance.ref = null` for every nested instance (import then dropped all of them). The main components are now resolved with `getMainComponentAsync` before the tree walk. An instance whose component cannot be read (an external library) is marked `componentUnresolved: true`. **Re-import the plugin.**
+- `figma_design_system` import no longer says ok when it left nested instances out: the component is `status: "incomplete"`, and the report has `complete`, `incomplete` and `conflicts`.
+- `figma_design_system` export returns one `fidelity` verdict (`complete`, counts of unresolved tokens and unreadable instances, and notes), so "no errors" is not mistaken for "nothing lost". Variables that live in an external library keep their resolved values as literals; only the token link is lost.
+- Import placement: components are laid out in one column flush with the left edge (no more all at 0,0), and the variants of a set wrap into rows of at most 1600px.
+- `lint`: new `overlapping-siblings` warning for children of a frame without auto-layout that partly cover each other (hand-set x/y); a box fully inside another is not flagged.
+
 ## [2.10.2] — 2026-12-03
 
 - **Fix: 2.9.0 to 2.10.1 could not start from npm** (`ERR_MODULE_NOT_FOUND: server/design-system.js`). The `files` list in `package.json` was missing the `figma_design_system` modules (`design-system`, `design-spec`, `design-import`, `design-lint`, `png-compare`). They are now packed, and `scripts/test-package-files.mjs` fails the build if any module the server imports is missing from the tarball. If `npx` still serves an older version, clear the npx cache.

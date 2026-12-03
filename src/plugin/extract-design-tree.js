@@ -3,6 +3,48 @@
 // Split out of read-helpers.js; concatenated into one scope by
 // scripts/build-plugin.js, so these files share globals and do not import.
 
+// The manifest sets documentAccess "dynamic-page", where the synchronous
+// node.mainComponent throws. extractDesignTree is synchronous, so the main
+// components are resolved first (prefetchMainComponents, awaited by the handlers)
+// and looked up here by instance id.
+var mainComponentInfo = {};
+
+async function prefetchMainComponents(root, maxDepth) {
+  var budget = 5000;                                       // nodes visited at most
+  async function walk(n, depth) {
+    if (!n || budget-- <= 0 || depth > maxDepth) return;
+    if (n.type === "INSTANCE" && !(n.id in mainComponentInfo)) {
+      var mc = null;
+      try {
+        mc = typeof n.getMainComponentAsync === "function" ? await n.getMainComponentAsync() : n.mainComponent;
+      } catch(e) { mc = null; }
+      if (mc) {
+        var setName = null;
+        try { if (mc.parent && mc.parent.type === "COMPONENT_SET") setName = mc.parent.name; } catch(e) {}
+        mainComponentInfo[n.id] = { name: mc.name, id: mc.id, key: mc.key || null, setName: setName };
+      } else {
+        mainComponentInfo[n.id] = null;                    // external library component we cannot read
+      }
+    }
+    var kids = null;
+    try { kids = n.children; } catch(e) {}
+    if (kids) for (var i = 0; i < kids.length; i++) await walk(kids[i], depth + 1);
+  }
+  await walk(root, 0);
+}
+
+// { name, id, key, setName } of an instance's main component, or null.
+function mainComponentOf(node) {
+  if (node.id in mainComponentInfo) return mainComponentInfo[node.id];
+  try {                                                    // mocks and "documentAccess: full" contexts
+    var mc = node.mainComponent;
+    if (!mc) return null;
+    var setName = null;
+    if (mc.parent && mc.parent.type === "COMPONENT_SET") setName = mc.parent.name;
+    return { name: mc.name, id: mc.id, key: mc.key || null, setName: setName };
+  } catch(e) { return null; }
+}
+
 function extractDesignTree(node, depth, maxDepth, detailLevel, filterInvisible) {
   if (!node || typeof node !== "object") return null;
   if (depth === undefined) depth = 0;
@@ -255,14 +297,14 @@ function extractDesignTree(node, depth, maxDepth, detailLevel, filterInvisible) 
   }
   if (node.type === "INSTANCE") {
     // Issue #2: expose source component reference
-    try {
-      var mainComp = node.mainComponent;
-      if (mainComp) {
-        info.componentName = mainComp.name; info.componentId = mainComp.id;
-        // A variant's own name is only "size=sm"; the set name says which component it is.
-        if (mainComp.parent && mainComp.parent.type === "COMPONENT_SET") info.componentSetName = mainComp.parent.name;
-      }
-    } catch(e) {}
+    var mainComp = mainComponentOf(node);
+    if (mainComp) {
+      info.componentName = mainComp.name; info.componentId = mainComp.id;
+      // A variant's own name is only "size=sm"; the set name says which component it is.
+      if (mainComp.setName) info.componentSetName = mainComp.setName;
+    } else {
+      info.componentUnresolved = true;                     // e.g. an external library component
+    }
     try { if (node.overrides && node.overrides.length) info.overrideCount = node.overrides.length; } catch(e) {}
     // Issue #4: expose explicit component property values on this instance
     try {

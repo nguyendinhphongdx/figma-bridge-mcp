@@ -18,6 +18,7 @@ handlers.get_selection = async function(params) {
   var maxDepth = (params && params.depth !== undefined) ? (params.depth === "full" ? 50 : Number(params.depth)) : 15;
   var detailLevel = (params && params.detail) || "full";
   var filterInvisible = !(params && params.includeHidden === true);
+  for (var ni = 0; ni < nodes.length; ni++) await prefetchMainComponents(nodes[ni], maxDepth);
   var trees = nodes.map(function(n) { return extractDesignTree(n, 0, maxDepth, detailLevel, filterInvisible); });
   return {
     nodes: trees,
@@ -46,6 +47,7 @@ handlers.get_design = async function(params) {
   if (isNaN(maxDepth) || maxDepth < 1) maxDepth = 10;
 
   try {
+    await prefetchMainComponents(root, maxDepth);
     var tree = extractDesignTree(root, 0, maxDepth, detailLevel, filterInvisible);
 
     // Post-process: inline SVG for icon nodes (full mode only, max 10, with time budget)

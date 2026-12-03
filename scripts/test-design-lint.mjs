@@ -34,6 +34,19 @@ ok("an instance of a known component is clean", !r.findings.some((f) => f.name =
 ok("hex colours are counted, most used first", r.hardcodedColours[0].value === "#111827" || r.hardcodedColours.length >= 3, JSON.stringify(r.hardcodedColours));
 ok("with no known components, unknown-component is silent", lintTree(screen, {}).findings.every((f) => f.rule !== "unknown-component"));
 
+console.log("\n── overlapping siblings ──");
+{
+  const box = (name, x, y, w, h) => ({ type: "FRAME", name, x, y, w, h });
+  const find = (kids, layout) => lintTree({ type: "FRAME", name: "S", ...(layout ? { layout } : {}), children: kids }, { known }).findings.filter((f) => f.rule === "overlapping-siblings");
+  ok("two boxes that partly cover each other are flagged", find([box("a", 0, 0, 100, 100), box("b", 60, 60, 100, 100)]).length === 1);
+  ok("a box fully inside another (a background) is not", find([box("bg", 0, 0, 200, 200), box("fg", 20, 20, 50, 50)]).length === 0);
+  ok("boxes that only touch or sit apart are not", find([box("a", 0, 0, 100, 100), box("b", 100, 0, 100, 100), box("c", 0, 300, 10, 10)]).length === 0);
+  ok("children of an auto-layout frame are not checked", find([box("a", 0, 0, 100, 100), box("b", 60, 60, 100, 100)], { mode: "VERTICAL" }).length === 0);
+  ok("a sliver (under 4px) is rounding noise", find([box("a", 0, 0, 100, 100), box("b", 98, 0, 100, 100)]).length === 0);
+  const f1 = find([box("a", 0, 0, 100, 100), box("b", 60, 60, 100, 100)])[0];
+  ok("the finding names both nodes and their paths", f1.name === "a" && f1.with === "b" && f1.path === "/0" && f1.withPath === "/1" && f1.severity === "warning", JSON.stringify(f1));
+}
+
 console.log("\n── action ──");
 const ops = [];
 const bridge = { async sendOperation(op, p) {

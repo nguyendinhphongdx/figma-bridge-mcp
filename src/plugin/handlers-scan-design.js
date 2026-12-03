@@ -11,6 +11,7 @@ handlers.scan_design = async function(params) {
   else if (name) root = findNodeByName(name);
   else root = figma.currentPage;
   if (!root) throw new Error("Node not found");
+  await prefetchMainComponents(root, 50);   // documentAccess is dynamic-page: node.mainComponent is async-only
 
   var summary = {
     rootId: root.id,
@@ -84,7 +85,7 @@ handlers.scan_design = async function(params) {
     // Collect component instances
     if (node.type === "INSTANCE" && summary.components.length < 50) {
       try {
-        var mc = node.mainComponent;
+        var mc = mainComponentOf(node);
         summary.components.push({
           id: node.id, name: node.name,
           componentName: mc ? mc.name : null,

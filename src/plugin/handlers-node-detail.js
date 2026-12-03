@@ -214,16 +214,17 @@ handlers.get_node_detail = async function(params) {
 
   // Instance: source component reference + property values + overrides + P5 variantLabel
   if (node.type === "INSTANCE") {
+    await prefetchMainComponents(node, 0);   // documentAccess is dynamic-page: node.mainComponent is async-only
     try {
-      var instComp = node.mainComponent;
+      var instComp = mainComponentOf(node);
       if (instComp) {
         detail.componentId = instComp.id;
         detail.componentName = instComp.name;
         // P5: componentSetName + variantLabel — split "Button/State=Primary, Size=Large"
-        if (instComp.parent && instComp.parent.type === "COMPONENT_SET") {
-          detail.componentSetName = instComp.parent.name;
+        if (instComp.setName) {
+          detail.componentSetName = instComp.setName;
           // variantLabel = part of component name after the set name
-          var setName = instComp.parent.name;
+          var setName = instComp.setName;
           var compName = instComp.name;
           detail.variantLabel = compName.indexOf(setName) === 0 ? compName.slice(setName.length).replace(/^[,\s/]+/, "") : compName;
         }

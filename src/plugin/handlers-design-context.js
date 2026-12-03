@@ -15,6 +15,7 @@ handlers.get_design_context = async function(params) {
     node = sel && sel.length > 0 ? sel[0] : null;
   }
   if (!node) throw new Error("No node specified and nothing selected. Pass nodeId or select a node.");
+  await prefetchMainComponents(node, 8);   // documentAccess is dynamic-page: node.mainComponent is async-only
 
   // Build variable name lookup: variableId → name
   // Use getLocalVariablesAsync (single call) instead of per-ID fetches — avoids O(n²) await loop
@@ -125,13 +126,13 @@ handlers.get_design_context = async function(params) {
     // Component instance
     if (nd.type === "INSTANCE") {
       try {
-        var mc = nd.mainComponent;
+        var mc = mainComponentOf(nd);
         if (mc) {
           ctx.component = { name: mc.name };
-          if (mc.parent && mc.parent.type === "COMPONENT_SET") {
-            ctx.component.set = mc.parent.name;
-            ctx.component.variant = mc.name.indexOf(mc.parent.name) === 0
-              ? mc.name.slice(mc.parent.name.length).replace(/^[,\s/]+/, "")
+          if (mc.setName) {
+            ctx.component.set = mc.setName;
+            ctx.component.variant = mc.name.indexOf(mc.setName) === 0
+              ? mc.name.slice(mc.setName.length).replace(/^[,\s/]+/, "")
               : mc.name;
           }
           if (nd.componentProperties) {

@@ -4,6 +4,8 @@
 // it is tested without Figma; the walk that issues the calls takes a bridge.
 import { buildComponentEntry, expandVariants, orderComponents, parseVariantName, variantName } from "./design-spec.js";
 
+const ROW_WIDTH = 1600;   // a row of variants is wrapped before it gets wider than this
+const SET_GAP = 80;      // space between one component and the next on the page
 const GAP = 24;
 
 /** Spec fill entries (get_design shape) -> what `create` understands. */
@@ -311,12 +313,19 @@ export async function importComponents(spec, bridge, sid, ctxExtra, report) {
     const sub = { built: 0, bound: 0, skipped: [], warnings: [], unboundTokens: [] };
     const compIds = [];
     const maxW = Math.max(...plan.map((p) => p.node.w || 100));
+    const maxH = Math.max(...plan.map((p) => p.node.h || 40));
+    // Variants wrap into rows (a 45-variant Button is not one endless strip); each component
+    // starts below the previous one, flush with the left edge, so nothing lands on top of anything.
+    const cols = Math.max(1, Math.min(plan.length, Math.floor(ROW_WIDTH / (maxW + GAP))));
+    const rows = Math.ceil(plan.length / cols);
+    const top = ctx.nextY || 0;
+    ctx.nextY = top + rows * (maxH + GAP) + SET_GAP;
     let ok = true;
     for (const step of plan) {
       const node = Object.assign({}, step.node, { name: step.componentName });
       // Variants sit side by side so they do not overlap once combined.
-      node.x = step.index * (maxW + GAP);
-      node.y = 0;
+      node.x = (step.index % cols) * (maxW + GAP);
+      node.y = top + Math.floor(step.index / cols) * (maxH + GAP);
       const frameId = await buildTree(ctx, node, null, sub, "r", 0);
       const made = await bridge.sendOperation("createComponent", { nodeId: frameId, name: step.componentName, description: entry.kind === "set" ? undefined : (entry.description || undefined) }, sid);
       compIds.push({ id: made.id, key: variantName(step.props), props: step.props });
@@ -330,10 +339,12 @@ export async function importComponents(spec, bridge, sid, ctxExtra, report) {
     } else {
       ctx.built[name] = { kind: "component", id: compIds[0].id };
     }
+    // Leaving things out is not "ok": a component with dropped instances is built but incomplete.
+    const incomplete = sub.skipped.some((x) => /instance/i.test(x.reason || ""));
     report.components.push({
-      name, status: "built", kind: entry.kind, variants: plan.length,
+      name, status: incomplete ? "incomplete" : "built", kind: entry.kind, variants: plan.length,
       nodes: sub.built, tokensBound: sub.bound,
-      unboundTokens: sub.unboundTokens, skipped: sub.skipped, warnings: sub.warnings, ok,
+      unboundTokens: sub.unboundTokens, skipped: sub.skipped, warnings: sub.warnings, ok: ok && !incomplete,
     });
   }
   return ctx.built;

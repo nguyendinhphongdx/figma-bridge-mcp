@@ -14,25 +14,25 @@ handlers.get_component_map = async function(params) {
     node = sel && sel.length > 0 ? sel[0] : figma.currentPage;
   }
 
+  await prefetchMainComponents(node, 50);
+
   // Find all INSTANCE nodes in subtree
   var instances = [];
   function walkInstances(nd) {
     if (!nd) return;
     if (nd.type === "INSTANCE") {
       var entry = { id: nd.id, name: nd.name, x: Math.round(nd.x), y: Math.round(nd.y), width: Math.round(nd.width), height: Math.round(nd.height) };
-      try {
-        var mc = nd.mainComponent;
-        if (mc) {
-          entry.componentName = mc.name;
-          entry.componentKey = mc.key || null;
-          if (mc.parent && mc.parent.type === "COMPONENT_SET") {
-            entry.componentSetName = mc.parent.name;
-            entry.variantLabel = mc.name.indexOf(mc.parent.name) === 0
-              ? mc.name.slice(mc.parent.name.length).replace(/^[,\s/]+/, "")
-              : mc.name;
-          }
+      var mc = mainComponentOf(nd);
+      if (mc) {
+        entry.componentName = mc.name;
+        entry.componentKey = mc.key || null;
+        if (mc.setName) {
+          entry.componentSetName = mc.setName;
+          entry.variantLabel = mc.name.indexOf(mc.setName) === 0
+            ? mc.name.slice(mc.setName.length).replace(/^[,\s/]+/, "")
+            : mc.name;
         }
-      } catch(e) {}
+      }
       try {
         if (nd.componentProperties) {
           var props = {};

@@ -113,7 +113,7 @@ console.log("\n── P4: fillStyle / textStyle resolved ──");
 console.log("\n── P5: componentSetName + variantLabel on INSTANCE ──");
 {
   assert("componentSetName set when parent is COMPONENT_SET",
-    src.includes('instComp.parent.type === "COMPONENT_SET"') && src.includes("detail.componentSetName = instComp.parent.name"),
+    src.includes("if (instComp.setName)") && src.includes("detail.componentSetName = instComp.setName"),
     "componentSetName not found");
 
   assert("variantLabel derived from component name",

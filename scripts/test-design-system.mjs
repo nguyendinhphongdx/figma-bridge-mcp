@@ -128,6 +128,7 @@ const roots = D.designSystem ? null : null;
 const out = await D.designSystem({ action: "export" }, A.bridge);
 ok("export wrote the spec inside ./figma-exports", out.specPath.startsWith(fs.realpathSync.native(cwd)) && fs.existsSync(out.specPath), out.specPath);
 ok("both components were exported (the set, and the icon, not each variant)", out.components.map((c) => c.name).sort().join() === "icon/chevron,select", out.components.map((c) => c.name).join());
+ok("export gives one fidelity verdict", out.fidelity && out.fidelity.complete === true && out.fidelity.unresolvedTokens === 0 && out.fidelity.unreadableInstances === 0, JSON.stringify(out.fidelity));
 const spec1 = JSON.parse(fs.readFileSync(out.specPath, "utf8"));
 const sel = spec1.components.select;
 ok("the set records its variant dimension and values", sel.kind === "set" && eq(sel.variantProps.state.values, ["closed", "open", "error"]), JSON.stringify(sel.variantProps));
@@ -219,6 +220,47 @@ ok("re-importing an identical component is not a conflict", again2.components.ev
   await D.designSystem({ action: "import", specPath: propsPath }, C.bridge);
   const inst = [...C.nodes.values()].find((n) => n.type === "INSTANCE" && n.props);
   ok("import applies an instance's component-property values", !!inst && inst.props.label === "Hi", JSON.stringify(inst && inst.props));
+}
+
+{
+  // A nested instance that cannot be resolved is left out: the import must say so instead of "ok".
+  const D2 = createMockFigma();
+  const bad = JSON.parse(fs.readFileSync(out.specPath, "utf8"));
+  delete bad.components["icon/chevron"];
+  bad.components.select.base.children[1].instance.ref = "icon/chevron";
+  const badPath = path.join(path.dirname(out.specPath), "bad.json");
+  fs.writeFileSync(badPath, JSON.stringify(bad));
+  const rep3 = await D.designSystem({ action: "import", specPath: badPath }, D2.bridge);
+  const sel3 = rep3.components.find((c) => c.name === "select");
+  ok("a component that lost an instance is 'incomplete', not ok", sel3.status === "incomplete" && sel3.ok === false, JSON.stringify(sel3.skipped));
+  ok("the import as a whole says it is not complete and names the component", rep3.complete === false && rep3.incomplete.includes("select"), JSON.stringify([rep3.complete, rep3.incomplete]));
+  ok("a clean import is complete", (await D.designSystem({ action: "import", specPath: out.specPath }, createMockFigma().bridge)).complete === true);
+
+  const rep4 = S.newReport();
+  const norm = S.normalizeNode({ type: "INSTANCE", name: "lib thing", visible: true, children: [] }, S.buildLookups({}, {}), rep4, "r", false, true);
+  ok("export flags an instance whose component could not be read", norm.instance.ref === null && rep4.skipped.some((x) => /could not be read/.test(x.reason)), JSON.stringify(rep4.skipped));
+}
+
+{
+  // Placement: components stack in a column flush left; wide sets wrap their variants into rows.
+  const E = createMockFigma();
+  const wide = JSON.parse(fs.readFileSync(out.specPath, "utf8"));
+  const sel = wide.components.select;
+  sel.variantProps.state.values = ["closed", "open", "error", "a", "b", "c", "d", "e", "f", "g"];   // 10 variants of 240px
+  for (const v of ["a", "b", "c", "d", "e", "f", "g"]) sel.variants.push({ props: { state: v }, set: { r: { name: "state=" + v } } });
+  const widePath = path.join(path.dirname(out.specPath), "wide.json");
+  fs.writeFileSync(widePath, JSON.stringify(wide));
+  await D.designSystem({ action: "import", specPath: widePath }, E.bridge);
+  const comps = [...E.nodes.values()].filter((n) => n.type === "COMPONENT");
+  const pos = (n) => [n.params.x, n.params.y];
+  const variants = comps.filter((n) => /^state=/.test(n.name));
+  const chevron = comps.find((n) => n.name === "icon/chevron");
+  const ys = new Set(variants.map((n) => pos(n)[1]));
+  ok("variants wrap into several rows instead of one strip", ys.size > 1 && Math.max(...variants.map((n) => pos(n)[0])) < 1700, JSON.stringify(variants.map(pos)));
+  ok("every component starts at the left edge or in a column of variants", variants.some((n) => pos(n)[0] === 0) && pos(chevron)[0] === 0);
+  const vTop = Math.min(...variants.map((n) => pos(n)[1])), vBottom = Math.max(...variants.map((n) => pos(n)[1] + (n.params.height || 40)));
+  const cTop = pos(chevron)[1], cBottom = cTop + (chevron.params.height || 16);
+  ok("components do not overlap each other", cBottom <= vTop || cTop >= vBottom, JSON.stringify({ vTop, vBottom, cTop, cBottom }));
 }
 
 // ── safety ───────────────────────────────────────────────────────────────────

@@ -111,7 +111,9 @@ export async function exportDesignSystem(a, bridge) {
       spec.components[name] = entry;
       summary.push({
         name, kind: entry.kind, variants: entry.kind === "set" ? (entry.variants || []).length + 1 : 1,
-        nodes: report.captured, skipped: report.skipped, unresolvedTokens: report.unresolvedTokens, snapshot: snapshot ? snapshot.file : null,
+        nodes: report.captured, skipped: report.skipped,
+        unresolvedTokens: { count: report.unresolvedTokens.length, sample: report.unresolvedTokens.slice(0, 5) },
+        snapshot: snapshot ? snapshot.file : null,
       });
     } catch (e) {
       errors.push({ component: t.name, step: "export", error: e.message });
@@ -120,10 +122,17 @@ export async function exportDesignSystem(a, bridge) {
 
   const check = validateSpec(spec);
   const specPath = writeFileSafe(dir, SPEC_FILE, JSON.stringify(spec, null, 2) + "\n", overwrite);
+  // One verdict for the whole export, so "no errors" is not mistaken for "nothing lost".
+  const unresolvedTokens = summary.reduce((n, c) => n + c.unresolvedTokens.count, 0);
+  const unreadableInstances = summary.reduce((n, c) => n + c.skipped.filter((x) => /could not be read/.test(x.reason || "")).length, 0);
+  const notes = [];
+  if (unresolvedTokens) notes.push(unresolvedTokens + " token binding(s) point to variables that are not in this file (usually an external library). Their resolved values are kept as literals, so the look is preserved, but the link to the token is lost. Export from the library file to keep the tokens.");
+  if (unreadableInstances) notes.push(unreadableInstances + " instance(s) have a component this plugin cannot read (usually an external library). Import will leave them out and report the component as incomplete. Export from the library file, or detach those instances first.");
   return {
     directory: dir, specPath,
     tokens: { variables: spec.tokens.variables.length, textStyles: spec.tokens.textStyles.length },
     components: summary, errors, validation: check,
+    fidelity: { complete: !errors.length && !unreadableInstances, unresolvedTokens, unreadableInstances, notes },
   };
 }
 
@@ -144,6 +153,11 @@ export async function importDesignSystem(a, bridge) {
   const lookups = buildLookups(await bridge.sendOperation("get_variables", {}, sid), await bridge.sendOperation("get_styles", {}, sid));
   await importComponents(spec, bridge, sid, { tokenNames, styleNames, lookups }, report);
   report.validationWarnings = check.warnings;
+  const incomplete = report.components.filter((c) => c.status === "incomplete").map((c) => c.name);
+  const conflicts = report.components.filter((c) => c.conflict).map((c) => c.name);
+  report.complete = incomplete.length === 0 && conflicts.length === 0;
+  report.incomplete = incomplete;                          // built, but nested instances were left out
+  report.conflicts = conflicts;                            // already in the file, and different
   return report;
 }
 

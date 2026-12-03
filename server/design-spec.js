@@ -118,6 +118,9 @@ export function normalizeNode(node, lookups, report, path, parentHasLayout, isRo
 
   if (node.type === "INSTANCE") {
     out.instance = { ref: node.componentSetName || node.componentName || null };
+    if (!out.instance.ref) {
+      report.skipped.push({ path, name: node.name, type: "INSTANCE", reason: "instance whose component could not be read (usually a component from an external library): import will leave it out. Export from the library file, or detach the instance first." });
+    }
     if (node.componentSetName) out.instance.variant = parseVariantName(node.componentName) || undefined;
     if (node.componentPropertyValues) {
       const vals = {};

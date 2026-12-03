@@ -37,7 +37,7 @@ console.log("\n── get_design_context ──");
   assert("nodeContext outputs flex layout",
     src.includes("display: \"flex\"") || src.includes('display: "flex"'));
   assert("nodeContext outputs component.set + component.variant",
-    src.includes("ctx.component.set = mc.parent.name") && src.includes("ctx.component.variant ="));
+    src.includes("ctx.component.set = mc.setName") && src.includes("ctx.component.variant ="));
   assert("returns summary.tokensUsed + componentsUsed",
     src.includes("tokensUsed:") && src.includes("componentsUsed:"));
   assert("children limited to depth 4 to avoid token overflow",
@@ -53,7 +53,7 @@ console.log("\n── get_component_map ──");
   assert("handler defined", src.includes("handlers.get_component_map = async function"));
   assert("walks INSTANCE nodes recursively", src.includes("nd.type === \"INSTANCE\"") && src.includes("walkInstances"));
   assert("exposes componentSetName + variantLabel",
-    src.includes("entry.componentSetName = mc.parent.name") && src.includes("entry.variantLabel ="));
+    src.includes("entry.componentSetName = mc.setName") && src.includes("entry.variantLabel ="));
   assert("generates suggestedImport path",
     src.includes("entry.suggestedImport =") && src.includes("import { "));
   assert("deduplicates by componentName for uniqueComponents",

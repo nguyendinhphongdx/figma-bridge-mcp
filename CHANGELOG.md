@@ -1,7 +1,7 @@
 # Changelog
 
 
-## Unreleased
+## [2.10.6] — 2026-12-03
 
 - Fix: import applied no component properties at all when one key was unknown. The plugin refuses the whole `setComponentProperties` call for a single unknown key (for example `icon right#7:8`, a TEXT / BOOLEAN / INSTANCE_SWAP property that import does not rebuild). Import now tries the whole set, falls back to one key at a time, and reports the keys that could not be applied once per component (with counts) instead of dropping them all.
 - Import no longer sends instance properties that the rebuilt component does not have (TEXT / BOOLEAN / INSTANCE_SWAP properties are not rebuilt, so `has 3 button#1051:11` or `[title]#1007:1` always came back as "Unknown component property" from the plugin, once per instance). It reads the component's property names once, sends only the ones it has (under their plain names, without the source file's `#id`), and reports the rest once per component with counts. Rebuilding those properties is still not done.

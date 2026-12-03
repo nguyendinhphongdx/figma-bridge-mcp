@@ -1,6 +1,10 @@
 # Changelog
 
 
+## [2.10.2] — 2026-12-03
+
+- **Fix: 2.9.0 to 2.10.1 could not start from npm** (`ERR_MODULE_NOT_FOUND: server/design-system.js`). The `files` list in `package.json` was missing the `figma_design_system` modules (`design-system`, `design-spec`, `design-import`, `design-lint`, `png-compare`). They are now packed, and `scripts/test-package-files.mjs` fails the build if any module the server imports is missing from the tarball. If `npx` still serves an older version, clear the npx cache.
+
 ## [2.10.1] — 2026-12-03
 
 - The plugin window now shows its version next to the title (`v2.10.1`), so you can tell whether the zip you loaded is current.

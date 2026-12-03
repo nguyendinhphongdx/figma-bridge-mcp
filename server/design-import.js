@@ -158,7 +158,17 @@ async function buildTree(ctx, node, parentId, report, path, siblingIndex) {
       try {
         await ctx.bridge.sendOperation("setComponentProperties", { id: inst.id, properties: node.instance.properties }, ctx.sid);
       } catch (e) {
-        report.warnings.push({ path, name: node.name, warnings: ["component properties of this instance were not applied: " + e.message] });
+        // The plugin refuses the whole call when one key is unknown (typically a TEXT / BOOLEAN / INSTANCE_SWAP
+        // property that this import does not rebuild). Apply them one by one so the rest still land.
+        const misses = (report.propertyMisses = report.propertyMisses || {});
+        for (const key of Object.keys(node.instance.properties)) {
+          try {
+            await ctx.bridge.sendOperation("setComponentProperties", { id: inst.id, properties: { [key]: node.instance.properties[key] } }, ctx.sid);
+          } catch (e2) {
+            const m = (misses[key] = misses[key] || { count: 0, error: e2.message });
+            m.count++;
+          }
+        }
       }
     }
     if (node.layoutAlign || node.layoutGrow) {
@@ -369,6 +379,11 @@ export async function importComponents(spec, bridge, sid, ctxExtra, report) {
       continue;
     }
     ctx.created = null;
+    if (sub.propertyMisses) {
+      const list = Object.entries(sub.propertyMisses).sort((x, y) => y[1].count - x[1].count).slice(0, 10)
+        .map(([k, m]) => k + " (" + m.count + "x)");
+      sub.warnings.push({ path: "components." + name, warnings: ["instance component properties not applied because the instance's component has no such property: " + list.join(", ") + ". They are TEXT / BOOLEAN / INSTANCE_SWAP properties, which import does not rebuild."] });
+    }
     // Leaving things out is not "ok": a component with dropped instances is built but incomplete.
     const incomplete = sub.skipped.some((x) => /instance/i.test(x.reason || ""));
     report.components.push({

@@ -304,6 +304,20 @@ ok("re-importing an identical component is not a conflict", again2.components.ev
   ok("the whole import says it is not complete and names the failure", repF.complete === false && repF.failed.includes("select"), JSON.stringify([repF.complete, repF.failed]));
 }
 
+{
+  // One unknown property key must not stop the others from being applied.
+  const P = createMockFigma();
+  const mixed = JSON.parse(fs.readFileSync(out.specPath, "utf8"));
+  mixed.components.select.base.children[1].instance.properties = { "label#1:0": "Hi", "nope#9:9": "x", size: "lg" };
+  const mixedPath = path.join(path.dirname(out.specPath), "mixed.json");
+  fs.writeFileSync(mixedPath, JSON.stringify(mixed));
+  const repM = await D.designSystem({ action: "import", specPath: mixedPath }, P.bridge);
+  const instM = [...P.nodes.values()].find((n) => n.type === "INSTANCE" && n.props);
+  ok("the properties the component does have are still applied", !!instM && instM.props["label#1:0"] === "Hi" && instM.props.size === "lg" && !("nope#9:9" in instM.props), JSON.stringify(instM && instM.props));
+  const selM = repM.components.find((c) => c.name === "select");
+  ok("the unknown one is reported once for the component, not once per call", selM.warnings.filter((w) => /not applied/.test(w.warnings.join(" "))).length === 1 && /nope#9:9/.test(JSON.stringify(selM.warnings)), JSON.stringify(selM.warnings));
+}
+
 // ── safety ───────────────────────────────────────────────────────────────────
 console.log("\n── safety ──");
 ok("export refuses a folder outside the allowed roots", /outside the allowed/.test(await rejects(D.designSystem({ action: "export", outputDir: os.tmpdir() }, A.bridge)) || ""));

@@ -168,7 +168,7 @@ export function createMockFigma() {
       }
       return { id, name: set.name, variants: set.children.map((c) => ({ id: c, name: nodes.get(c).name })) };
     },
-    async setComponentProperties({ id, properties }) { const n = nodes.get(id); if (!n || n.type !== "INSTANCE") throw new Error("setComponentProperties requires an INSTANCE node"); n.props = Object.assign(n.props || {}, properties); return {}; },
+    async setComponentProperties({ id, properties }) { const n = nodes.get(id); if (!n || n.type !== "INSTANCE") throw new Error("setComponentProperties requires an INSTANCE node"); for (const k of Object.keys(properties)) if (/^nope/.test(k)) throw new Error("[dispatch:setComponentProperties] Unknown component property: " + k + ", has label#1:0. Available on main component: type, size, state"); n.props = Object.assign(n.props || {}, properties); return {}; },
     async instantiate({ componentId, parentId, x, y }) {
       const main = nodes.get(componentId); if (!main) throw new Error("Component " + componentId + " not found");
       const id = newId();

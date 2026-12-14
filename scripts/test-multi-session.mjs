@@ -285,6 +285,32 @@ console.log("\n# Response settle — correct session regardless of poll order");
   assert("opB resolved with Button result", Array.isArray(rB) && rB[0] && rB[0].name === "Button");
 }
 
+// ── TEST 12: without sessionId, two open files are an error, not a guess ────
+console.log("\n# No sessionId with several files connected");
+{
+  const pA = simulatePoll(PORT, "tab-A", "File Alpha");
+  const pB = simulatePoll(PORT, "tab-B", "File Beta");
+  await sleep(30);
+  const e = await bridge.sendOperation("create", { type: "FRAME" }).then(() => "", (x) => x.message);
+  assert("the call is refused", /sessionId is required/.test(e), e);
+  assert("the error lists ids and file names", e.includes('"tab-A" (') && e.includes('"tab-B" ('), e);
+  await Promise.all([pA, pB]);
+}
+
+// ── TEST 13: a closed plugin's leftover session does not block the live one ─
+console.log("\n# Leftover session after a plugin restart");
+{
+  await sleep(3200);               // every earlier session is now idle: no poll, no work
+  const pNew = simulatePoll(PORT, "tab-new", "File Alpha");
+  await sleep(30);
+  const op = bridge.sendOperation("status", {});
+  const res = await pNew;
+  const req = res && res.requests && res.requests[0];
+  assert("the only live session gets the call", !!req && req.operation === "status", JSON.stringify(res));
+  if (req) await simulateResponse(PORT, req.id, { connected: true });
+  await op;
+}
+
 // ── Teardown ────────────────────────────────────────────────────────────────
 bridge.stop();
 

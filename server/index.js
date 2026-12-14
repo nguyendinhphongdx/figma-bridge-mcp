@@ -133,14 +133,16 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params: { name, argumen
     if (useHttpProxy) {
       healthData = await httpProxy.checkHealth();
       connected = healthData.pluginConnected;
-      if (connected) {
-        try { pluginInfo = await bridge.sendOperation("status", {}); } catch { /* brief disconnect */ }
-      }
     } else {
       connected = bridge.isPluginConnected();
-      if (connected) {
-        try { pluginInfo = await bridge.sendOperation("status", {}); } catch { /* brief disconnect */ }
-      }
+    }
+
+    // In proxy mode the sessions live in the process that owns the port, not here.
+    const sessions = useHttpProxy ? (healthData.sessions || []) : bridge.getSessions();
+    const open = sessions.filter((x) => x.connected);
+    const picked = args?.sessionId;
+    if (connected && (picked || open.length <= 1)) {
+      try { pluginInfo = await bridge.sendOperation("status", {}, picked); } catch { /* brief disconnect */ }
     }
 
     return {
@@ -156,8 +158,10 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params: { name, argumen
           queueLength:     healthData.queueLength || bridge.queueLength,
           lastPollAgoMs:   healthData.lastPollAgoMs || (bridge.lastPollAt ? Date.now() - bridge.lastPollAt : null),
           stats:           healthData.stats || (bridge.stats ? bridge.stats : null),
-          sessions:        bridge.getSessions ? bridge.getSessions() : [],
-          hint: (!useHttpProxy && bridge.listening === false)
+          sessions,
+          hint: (open.length > 1 && !picked)
+            ? "SEVERAL FILES ARE CONNECTED. Pass sessionId (see sessions[].id and fileName) to every figma_write / figma_read / figma_rules / figma_export_files / figma_design_system call."
+            : (!useHttpProxy && bridge.listening === false)
             ? "The bridge could not bind a port, so the Figma plugin can never connect. " + bridge.bindError + ". Free the port, or set FIGMA_MCP_PORT to a free one."
             : connected
             ? "CONNECTED. BEFORE drawing anything: call figma_docs to load mandatory design rules (token system, component-first, icon sizing, layer order). Skipping figma_docs causes incorrect, hardcoded, low-quality UI."

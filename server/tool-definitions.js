@@ -4,8 +4,9 @@ export const TOOLS = [
     name: "figma_status",
     description:
       "Check whether the Figma plugin bridge is connected. " +
-      "Always call this first to confirm the plugin is running before any other tool.",
-    inputSchema: { type: "object", properties: {}, required: [] },
+      "Always call this first to confirm the plugin is running before any other tool. " +
+      "sessions[] lists each connected file; when there is more than one, every other tool needs sessionId.",
+    inputSchema: { type: "object", properties: { sessionId: { type: "string", description: "Show pluginInfo of this file's session." } }, required: [] },
   },
   {
     name: "figma_write",

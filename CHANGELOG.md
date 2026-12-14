@@ -1,6 +1,12 @@
 # Changelog
 
 
+## [2.10.7] — 2026-12-14
+
+- **Fix: with two files open, calls without `sessionId` went to whichever file polled last**, so a multi-step script could hit one file and then the other. Such a call is now refused with the list of session ids and file names. With one file open nothing changes.
+- **Fix: `figma_status` returned `sessions: []` in `http-proxy` mode** (it read this process's empty bridge instead of the one that owns the port), so there was no id to pin. It now lists them, and takes `sessionId` to show that file's `pluginInfo`. With several files and no `sessionId`, `pluginInfo` is null.
+- The routing rule runs in the process that owns the bridge port: restart every MCP client after upgrading.
+
 ## [2.10.6] — 2026-12-03
 
 - Fix: import applied no component properties at all when one key was unknown. The plugin refuses the whole `setComponentProperties` call for a single unknown key (for example `icon right#7:8`, a TEXT / BOOLEAN / INSTANCE_SWAP property that import does not rebuild). Import now tries the whole set, falls back to one key at a time, and reports the keys that could not be applied once per component (with counts) instead of dropping them all.

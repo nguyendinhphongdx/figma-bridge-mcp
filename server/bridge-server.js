@@ -106,8 +106,8 @@ export class BridgeServer {
     return s;
   }
 
-  // Find best session: prefer given id, then session with active long-poll,
-  // then most recently polled connected session, finally default
+  // A pinned id must be connected. Without one there must be exactly one open file:
+  // guessing between two would write into whichever polled last.
   #resolveSession(sessionId) {
     if (sessionId) {
       var s = this.#sessions.get(sessionId);
@@ -116,20 +116,22 @@ export class BridgeServer {
       // to "any connected session" would silently write into a different Figma file.
       throw new Error("Session \"" + sessionId + "\" is not connected. Open the plugin in that file, or omit sessionId to use the active one.");
     }
-    // Prefer session with active long-poll waiter (ready to receive work NOW)
-    var bestLongPoll = null;
-    var bestConnected = null;
-    for (var s of this.#sessions.values()) {
-      if (s.longPoll && s.isConnected()) {
-        if (!bestLongPoll || s.lastPollAt > bestLongPoll.lastPollAt) bestLongPoll = s;
-      }
-      if (s.isConnected()) {
-        if (!bestConnected || s.lastPollAt > bestConnected.lastPollAt) bestConnected = s;
-      }
+
+    var live = this.#liveSessions();
+    if (live.length > 1) {
+      throw new Error("Several Figma files are connected, so sessionId is required. Pass one of: " +
+        live.map(function(x) { return "\"" + x.id + "\" (" + x.fileName + ")"; }).join(", "));
     }
-    if (bestLongPoll) return bestLongPoll;
-    if (bestConnected) return bestConnected;
-    return this.#getSession(BridgeServer.DEFAULT_SESSION);
+    return live[0] || this.#getSession(BridgeServer.DEFAULT_SESSION);
+  }
+
+  // Connected sessions, minus those a closed or restarted plugin left behind: they stay
+  // "connected" until HEALTH_TTL_MS but hold no long poll, no work and no recent poll.
+  #liveSessions() {
+    var now = Date.now();
+    var connected = Array.from(this.#sessions.values()).filter(function(s) { return s.isConnected(); });
+    var active = connected.filter(function(s) { return s.longPoll || s.pending.size > 0 || now - s.lastPollAt < 3000; });
+    return active.length ? active : connected;
   }
 
   getSessions() {
